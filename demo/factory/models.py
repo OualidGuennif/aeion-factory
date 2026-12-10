@@ -25,7 +25,7 @@ MODELS = {
     "deepseek-4.1-flash": {"family": "deepseek", "wire": "deepseek-v4.1-flash",
                            "roles": {"review", "author"},
                            "authorization": OWNER_AUTHORIZATION, "profile": "deepseek",
-                           "profile_expires": "2026-11-30"},
+                           "profile_expires": "2027-06-30"},
     "qwen-3.8-flash": {"family": "qwen", "wire": "qwen3.8-flash",
                        "roles": {"review", "author"},
                        "authorization": OWNER_AUTHORIZATION},

@@ -1,3 +1,48 @@
+## Flue harness transitive dependency advisories (AEI-3) — 2026-12-11
+
+- `npm audit --package-lock-only` in `demo/flue` on `8570aa4` reported 15 advisories
+  (1 critical, 6 high, 8 moderate), all in transitive dependencies of `@flue/cli` and
+  `@flue/runtime` 2.3.1 and `just-bash` 3.6.0. npm's suggested fix (`@flue/*@0.11.1`) is a
+  semver-major downgrade and was not applied.
+- `npm audit` and OSV lag the advisories that maintainers publish in their own repositories.
+  A cross-model review of PR #67 found that `undici` 7.30.1, `hono` 4.13.16 and
+  `@hono/node-server` 2.1.6 were still affected by advisories in `nodejs/undici`, `honojs/hono`
+  and `honojs/node-server` (fixed in 7.30.4, 4.13.23 and 2.1.11). On 2026-12-11 neither
+  `npm audit` nor OSV listed them. Dependency fixes are now also checked against each
+  upstream repository's published security advisories.
+- A second review round found `ws` 8.23.0 inside two high-severity denial-of-service advisories
+  published on 2026-12-09 in `websockets/ws`: GHSA-w7p6-25gg-jppr (uncaught `TypeError` when
+  parsing frames) and GHSA-rx28-c24h-x234 (memory exhaustion via retained backing buffers),
+  both `>= 8.0.0 < 8.23.2`. On 2026-12-11 neither the GitHub Advisory Database nor OSV listed
+  them. The owner approved moving `ws` to 8.23.2.
+- `overrides` in `demo/flue/package.json` pin the lowest releases that fix both sources:
+  `undici` 7.30.4, `@modelcontextprotocol/sdk` 1.32.0, `@modelcontextprotocol/client` and
+  `@modelcontextprotocol/server` 2.3.0, `hono` 4.13.23, `@hono/node-server` 2.1.11, `ws` 8.23.2,
+  `fast-xml-parser` 5.12.1 and `cross-spawn` 7.1.2. Direct pins are unchanged. The regenerated
+  lock also moves `@modelcontextprotocol/core` 2.3.0, `fast-xml-builder` 1.3.2, `is-unsafe` 2.0.3
+  and `xml-naming` 0.3.1, as those releases require.
+- Release age: every resolved version is at least 14 days old except three, which take the
+  vulnerability fast lane of `.github/renovate.json`. `cross-spawn` 7.1.x (2026-11-28/29) is
+  needed because every 7.0.x release is in a critical advisory range. `undici` 7.30.4
+  (2026-12-04) is needed because every older 7.x release is in high-severity ranges, including
+  TLS certificate validation bypasses. `ws` 8.23.2 (2026-12-09) is needed because every older
+  8.x release is in the two high-severity ranges above. `cross-spawn` 7.1.2 differs from 7.1.1
+  only by a Windows batch-file path fix. `undici` stays on 7.30.4 because 7.30.5 only adds a
+  riscv64 WebAssembly SIMD switch. Both `ws` dependents accept 8.23.2 (`@google/genai`
+  `^8.18.0`, `openai` optional peer `^8.21.0`), and its peer dependencies and engines match
+  8.23.0. The lock diff moves only the `ws` entry.
+- Checks: `npm audit --package-lock-only` 0 advisories, with and without `--omit=dev`.
+  Upstream repository advisories for the overridden packages, `just-bash`, `guarded-fetch`,
+  `agents`, Flue, `@google/genai` and `openai` match no locked version. Four open-ended upstream
+  ranges whose patched version is below the locked one were excluded. `npm ci --ignore-scripts`
+  and `npm ls --omit=dev` are clean, and `npm test` passes 31/31. Every overridden package
+  loads in Node 26.14.0, a `just-bash` command runs, and `flue --help` reports 2.3.1.
+- Not run: `demo/tests/qualify_flue.py` needs the demo venv, Deno and OpenShell. The lockfile
+  is a protocol file, so existing qualification markers no longer match and live execution
+  stays blocked until `qualify_flue.py` and the Factory qualification are rerun.
+- Follow-up: remove each override once Flue and `just-bash` pin fixed releases. A CI
+  `npm audit` step needs a workflow change and is left to the owner.
+
 ## Factory promotion review — 2026-11-21
 
 - A scripted live review with an unaccounted `AEION_HANDOVER` reproduced a second

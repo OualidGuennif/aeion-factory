@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pin patched releases of vulnerable transitive dependencies in the Flue harness through
+  `demo/flue` overrides. Rerun `demo/tests/qualify_flue.py` before the next live run.
+
 - Preserve a typed review verdict when the relay refuses the next turn at its context limit.
   If no verdict was submitted and usage is settled, allow bounded substitution and one operator
   recovery of an already retried artifact on that specific hold. Support one explicit review

@@ -1,4 +1,4 @@
-"""Install the host-native controller: Python venv, pinned tokenizers and the pinned Flue harness."""
+"""Install the host-native controller: hash-locked Python venv, pinned tokenizers and the locked Flue harness."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -22,10 +22,18 @@ def main():
     if not (VENV / "bin/python").exists():
         subprocess.run([sys.executable, "-m", "venv", str(VENV)], check=True)
     python = str(VENV / "bin/python")
-    subprocess.run([python, "-m", "pip", "install", "--quiet", "-r", str(DEMO / "requirements.txt")], check=True)
+    # Hash-locked install (SECURITY.md section 2): requirements.lock pins every transitive
+    # dependency with sha256 hashes; requirements.txt only lists the direct pins it was compiled from.
+    subprocess.run([python, "-m", "pip", "install", "--quiet", "--require-hashes", "-r",
+                    str(DEMO / "requirements.lock")], check=True)
     subprocess.run([python, str(DEMO / "fetch_tokenizers.py")], check=True)
-    # Exact lockfile install; no lifecycle scripts beyond what the pinned packages declare.
-    subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=DEMO / "flue", check=True)
+    # Exact lockfile install with every lifecycle script disabled (SECURITY.md section 2). None of the
+    # locked packages that declare one needs it at runtime: esbuild resolves its binary from the
+    # @esbuild/<platform> optional package; fsevents ships a prebuilt binary; the just-bash optional
+    # natives (@mongodb-js/zstd, node-liblzma) load lazily for tar xz/zstd only and report an error
+    # otherwise; protobufjs and core-js-pure scripts only print a version warning or a banner;
+    # @google/genai's preinstall is an echo.
+    subprocess.run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=DEMO / "flue", check=True)
     print("Controller installed. Start the cockpit with: python3 demo/run.py")
 
 

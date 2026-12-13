@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Install the demo controller from a hash-locked `demo/requirements.lock` (`pip install --require-hashes`, versions at least 14 days old) and run `npm ci --ignore-scripts` for the Flue harness.
+
 - Enforce the loopback `Host` check on every cockpit controller GET route, not only the Factory routes.
 
 - Preserve a typed review verdict when the relay refuses the next turn at its context limit.

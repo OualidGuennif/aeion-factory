@@ -36,7 +36,16 @@ demo/.local/venv/bin/python demo/tests/qualify_flue.py
 python3 demo/run.py
 ```
 
-Omit `--opencode-env` when running simulation mode only. Setup copies `OPENCODE_API_KEY` into `demo/.local/stack.env` (owner-only permissions) without mounting your original `.env` or printing secrets, and refuses to overwrite existing credentials. Never print or commit `demo/.local/stack.env`, and never run `docker compose config` without `--quiet`. Running `install.py` builds the Python venv, fetches pinned tokenizers, and runs `npm ci` for the locked Flue harness.
+Omit `--opencode-env` when running simulation mode only. Setup copies `OPENCODE_API_KEY` into `demo/.local/stack.env` (owner-only permissions) without mounting your original `.env` or printing secrets, and refuses to overwrite existing credentials. Never print or commit `demo/.local/stack.env`, and never run `docker compose config` without `--quiet`. Running `install.py` builds the Python venv from the hash-locked `demo/requirements.lock` (`pip install --require-hashes`), fetches pinned tokenizers, and runs `npm ci --ignore-scripts` for the locked Flue harness; none of its locked packages needs an install script at runtime.
+
+`demo/requirements.txt` holds the direct pins; after changing one, regenerate the lock from the repository root with uv, using a cutoff 14 days before the current date so every resolved version meets the [release-age rule](../SECURITY.md#supply-chain-security--14-day-quarantine-policy):
+
+```sh
+uv pip compile demo/requirements.txt --universal --python-version 3.11 --generate-hashes \
+  --exclude-newer YYYY-MM-DDT00:00:00Z -o demo/requirements.lock
+```
+
+`demo/tests/test_install_supply_chain.py` fails when a direct pin and the lock disagree.
 
 GitHub credentials follow [`../.env.example`](../.env.example) and [runbook §5.1](factory/runbook.md#51-credentials-one-key-per-role): build, publish, and release are separate tokens, and no agent process ever holds more than its own scope.
 

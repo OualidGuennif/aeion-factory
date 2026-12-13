@@ -169,7 +169,9 @@ While no build lease is active, the live controller removes an OpenShell sandbox
    canary drill; its environment block states Staging and Production as "Not deployed yet" until
    a real deployment receipt with deployed-source/readiness evidence exists (test_cockpit_client).
    The drill API remains server-side history only and never supplies an environment link.
-7. Authentication, CSRF and loopback binding remain required. No credential is stored in browser persistent storage.
+7. Authentication, CSRF and loopback binding remain required. Every controller GET and POST
+   route refuses a non-loopback `Host` with `403 origin_denied` (test_controller_host_guard).
+   No credential is stored in browser persistent storage.
 8. While the author runs, its card shows elapsed time against the configured window
    (`author_window_seconds` from the board), time since the last tool or model step, and the
    count of failed draft self-tests. A repeated cached failure, a check that raises, and a

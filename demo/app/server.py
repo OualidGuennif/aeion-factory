@@ -354,7 +354,7 @@ class Handler(BaseHTTPRequestHandler):
         if not host_origin_ok(self.headers.get("Host", "")):
             self.respond(403, {"error": "origin_denied"})
             return
-        artifact =re.fullmatch(r"/api/runs/([a-f0-9]{32})/(logs|handover)", self.path)
+        artifact = re.fullmatch(r"/api/runs/([a-f0-9]{32})/(logs|handover)", self.path)
         if artifact:
             run_id, kind = artifact.groups()
             path = DATA / (run_id + ".events.jsonl") if kind == "logs" else WORK / run_id / "workspace/HANDOVER.md"

@@ -1,3 +1,29 @@
+## Install supply chain: hashed Python lock and npm --ignore-scripts (AEI-17) — 2026-12-13
+
+- `demo/requirements.lock`: uv 0.13.15 `pip compile --universal --python-version 3.11
+  --generate-hashes --exclude-newer 2026-11-29T00:00:00Z` from the 7 unchanged direct pins;
+  54 packages, all hashed. Resolution succeeded under the cutoff, so no direct pin is newer.
+- Fresh throwaway venv (Python 3.14.4, Linux x86_64): `pip install --require-hashes -r
+  demo/requirements.lock` OK, `pip check` clean; `test_controller_host_guard.py` 4 OK, none
+  skipped; the whole `demo/tests` suite in that venv: 960 OK (12 skipped).
+- `demo/flue`: `npm ci --ignore-scripts --no-audit --no-fund`, then `npm test` 31 OK. Smoke on
+  Node 26.15.0: esbuild `transformSync`, just-bash import and `exec`, `@google/genai`,
+  `protobufjs`, `@earendil-works/pi-ai` and `@flue/runtime` imports all OK. The 7 packages with
+  install scripts are skipped, none rebuilt: esbuild uses `@esbuild/linux-x64`; fsevents
+  (macOS) ships `fsevents.node` and its script only rebuilds it; `@mongodb-js/zstd` and
+  `node-liblzma` stay unloadable and just-bash imports them lazily for tar zstd/xz only; the
+  protobufjs and core-js-pure scripts print a warning or a banner; `@google/genai` echoes.
+- `demo/tests/test_install_supply_chain.py`: 3 OK; each test failed against the old
+  `install.py`, a bumped direct pin, or a lock entry stripped of its hashes.
+- Host `python3 -m unittest discover -s demo/tests`: 960 OK (25 skipped); `tests`: 33 OK;
+  knowledge-check, doc-links and repo-health pass. Not run: `qualify_flue.py` (needs
+  OpenShell/Docker) and a macOS install of the lock.
+- Review fix: `install.py` now runs `python -m venv --clear` on every install. Reproduced with
+  real pip in throwaway dirs: a venv holding a plainly installed Jinja2 3.1.6 accepted
+  `--require-hashes` with both Jinja2 hashes wrong (exit 0); after `venv --clear` the same
+  command failed with a hash mismatch (exit 1). A new test checks that an existing venv is
+  still cleared first; both install-command tests failed against the previous `install.py`.
+
 ## Controller GET loopback Host guard (AEI-16) — 2026-12-13
 
 - `Handler.do_GET` in `demo/app/server.py` now refuses a non-loopback `Host` with

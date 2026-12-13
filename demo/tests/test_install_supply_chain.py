@@ -66,13 +66,16 @@ class LockConsistencyTests(unittest.TestCase):
 
 
 class InstallCommandTests(unittest.TestCase):
-    def run_install(self):
+    def run_install(self, existing_venv=False):
         spec = importlib.util.spec_from_file_location("demo_install_under_test", INSTALL)
         install = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(install)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         local = Path(temp.name) / ".local"
+        if existing_venv:
+            (local / "venv/bin").mkdir(parents=True)
+            (local / "venv/bin/python").touch()
         calls = []
 
         def fake_run(argv, **kwargs):
@@ -93,7 +96,7 @@ class InstallCommandTests(unittest.TestCase):
         install, local, calls = self.run_install()
         python = str(local / "venv/bin/python")
         self.assertEqual([argv for argv, _ in calls], [
-            [install.sys.executable, "-m", "venv", str(local / "venv")],
+            [install.sys.executable, "-m", "venv", "--clear", str(local / "venv")],
             [python, "-m", "pip", "install", "--quiet", "--require-hashes", "-r", str(DEMO / "requirements.lock")],
             [python, str(DEMO / "fetch_tokenizers.py")],
             ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
@@ -103,6 +106,12 @@ class InstallCommandTests(unittest.TestCase):
         self.assertFalse(any(str(REQUIREMENTS) in argv for argv, _ in calls))
         self.assertFalse(any(argv[:2] == ["npm", "rebuild"] for argv, _ in calls))
         self.assertTrue((local / "work/published").is_dir())
+
+    def test_an_existing_venv_is_cleared_before_the_hashed_install(self):
+        # pip --require-hashes skips already-satisfied packages, so a reused venv would go unverified.
+        install, local, calls = self.run_install(existing_venv=True)
+        self.assertEqual(calls[0][0], [install.sys.executable, "-m", "venv", "--clear", str(local / "venv")])
+        self.assertIn("--require-hashes", calls[1][0])
 
 
 if __name__ == "__main__":

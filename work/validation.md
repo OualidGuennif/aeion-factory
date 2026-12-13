@@ -18,6 +18,11 @@
 - Host `python3 -m unittest discover -s demo/tests`: 960 OK (25 skipped); `tests`: 33 OK;
   knowledge-check, doc-links and repo-health pass. Not run: `qualify_flue.py` (needs
   OpenShell/Docker) and a macOS install of the lock.
+- Review fix: `install.py` now runs `python -m venv --clear` on every install. Reproduced with
+  real pip in throwaway dirs: a venv holding a plainly installed Jinja2 3.1.6 accepted
+  `--require-hashes` with both Jinja2 hashes wrong (exit 0); after `venv --clear` the same
+  command failed with a hash mismatch (exit 1). A new test checks that an existing venv is
+  still cleared first; both install-command tests failed against the previous `install.py`.
 
 ## Controller GET loopback Host guard (AEI-16) — 2026-12-13
 

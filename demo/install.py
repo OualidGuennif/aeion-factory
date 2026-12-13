@@ -19,8 +19,9 @@ def main():
     LOCAL.mkdir(mode=0o700, exist_ok=True)
     for folder, mode in ((LOCAL / "data", 0o700), (LOCAL / "work", 0o700), (LOCAL / "work/published", 0o755)):
         folder.mkdir(mode=mode, parents=True, exist_ok=True)
-    if not (VENV / "bin/python").exists():
-        subprocess.run([sys.executable, "-m", "venv", str(VENV)], check=True)
+    # Always rebuild: pip skips the hash check for requirements already satisfied in an existing venv,
+    # and a fresh venv also drops packages outside the lock.
+    subprocess.run([sys.executable, "-m", "venv", "--clear", str(VENV)], check=True)
     python = str(VENV / "bin/python")
     # Hash-locked install (SECURITY.md section 2): requirements.lock pins every transitive
     # dependency with sha256 hashes; requirements.txt only lists the direct pins it was compiled from.

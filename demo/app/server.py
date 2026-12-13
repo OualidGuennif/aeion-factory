@@ -350,7 +350,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_GET(self):
-        artifact = re.fullmatch(r"/api/runs/([a-f0-9]{32})/(logs|handover)", self.path)
+        # Block DNS rebinding on every read route; only a loopback Host is served.
+        if not host_origin_ok(self.headers.get("Host", "")):
+            self.respond(403, {"error": "origin_denied"})
+            return
+        artifact =re.fullmatch(r"/api/runs/([a-f0-9]{32})/(logs|handover)", self.path)
         if artifact:
             run_id, kind = artifact.groups()
             path = DATA / (run_id + ".events.jsonl") if kind == "logs" else WORK / run_id / "workspace/HANDOVER.md"
@@ -607,5 +611,5 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(202, {"id": run["id"]})
 
 
-# Host-native cockpit: loopback only; POST also checks Host/Origin against DNS rebinding.
+# Host-native cockpit: loopback only; GET checks Host and POST checks Host/Origin against DNS rebinding.
 ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("AEION_COCKPIT_PORT", "8088"))), Handler).serve_forever()

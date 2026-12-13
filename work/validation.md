@@ -1,3 +1,15 @@
+## Controller GET loopback Host guard (AEI-16) — 2026-12-13
+
+- `Handler.do_GET` in `demo/app/server.py` now refuses a non-loopback `Host` with
+  `403 origin_denied` before routing; the Factory per-route checks remain.
+- `demo/tests/test_controller_host_guard.py`: an AST check of the guard, plus a
+  subprocess controller (temporary state, empty `PATH`, environment built from scratch)
+  checked with a foreign and loopback `Host`. Run with a throwaway venv holding
+  `demo/requirements.txt`: 4 tests OK, none skipped. Against the previous `server.py`
+  the same file failed (7 failures).
+- `python3 -m unittest discover -s demo/tests -v`: 957 tests OK (26 skipped, including
+  the 3 subprocess tests without controller requirements); `tests`: 33 OK.
+
 ## Factory promotion review — 2026-11-21
 
 - A scripted live review with an unaccounted `AEION_HANDOVER` reproduced a second

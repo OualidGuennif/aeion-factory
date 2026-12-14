@@ -1,3 +1,17 @@
+## Checker image GHCR re-pin, install pull — 2026-12-14
+
+- PR #74 (bot) re-pins `CHECKER_IMAGE` to
+  `ghcr.io/oualidguennif/aeion-factory-checker@sha256:fd9e42ca…7bd5` (multi-arch, public).
+- Review fix (pass 1): the runtime only inspects `CHECKER_IMAGE` (`isolation.image_id`) and never
+  pulls, and nothing provisioned the new GHCR reference, so a host provisioned before the pin
+  would hold React builds with `image_unavailable`. `demo/install.py` now requires Docker,
+  refuses a non-digest reference before any command, and pulls the exact digest after `npm ci`.
+- `demo/tests/test_install_supply_chain.py`: exact call list ends with the pull; the pulled
+  reference is `product_checks.CHECKER_IMAGE` and a digest; a mutable reference and a missing
+  `docker` both exit before any subprocess call with the venv untouched (mutation-checked).
+- Not run: `demo/install.py` itself and the live pull (agents have no Docker); CI `docker-demo`
+  exercises it.
+
 ## Automated GHCR multi-arch checker image build & re-pin workflow — 2026-12-14
 
 - Added `.github/workflows/checker-image.yml` (SHA-pinned actions, least-privilege per-job

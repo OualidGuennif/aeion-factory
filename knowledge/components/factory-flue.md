@@ -394,6 +394,9 @@ source, credentials or operator data in its build context. Dependency fetches oc
 this trusted provisioning; candidates execute offline against read-only tools/caches and an
 owned disposable loopback namespace. Browser sandboxing, negative controls and actual API/DB
 fixtures must pass before the image can qualify PostgreSQL/React feature execution.
+`demo/install.py` pulls the pinned `CHECKER_IMAGE` digest during this trusted provisioning;
+execution only inspects it and never pulls, so a host that skipped the step holds with
+`image_unavailable`.
 The [dated Chromium qualification](../../work/chromium-security-2026-11-03.md) records the
 actual non-root namespace/Seccomp-BPF/TSYNC checks, absent Yama protection, pinned profile,
 primary sources and the requirement to separate untrusted build processes from browser checks.

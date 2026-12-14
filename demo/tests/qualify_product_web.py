@@ -35,6 +35,12 @@ def main():
         for name in ('vite.config.cjs','postcss.config.cjs'):(web/name).write_text(trap)
         (web/'tsconfig.json').write_text('deliberately invalid candidate configuration')
         (web/'node_modules').symlink_to('/opt/aeion-checker/node_modules')
+        # Linux runners own tempdirs as UID != 1000; make the disposable fixture writable by container UID 1000.
+        for folder in (workspace, workspace/'demo', web, web/'src'):
+            os.chmod(folder, 0o777)
+        for item in web.rglob('*'):
+            if item.is_file() and not item.is_symlink():
+                os.chmod(item, 0o644)
         args=['run','--rm','--network','none','--read-only','--user','1000:1000','-e','HOME=/tmp',
             '--cap-drop','ALL','--security-opt','no-new-privileges','--memory','1g','--cpus','2',
             '--pids-limit','128','--tmpfs','/tmp:rw,exec,size=512m',
@@ -57,7 +63,8 @@ def main():
             if opts.require_lock_match:
                 raise AssertionError('Checker image /opt/aeion-checker/package-lock.json does not match committed lockfile')
         result=execute(['-w','/opt/aeion-checker',runner.verifier_image,'node','build-web.mjs'],timeout=120)
-        assert result.returncode==0,'Trusted web compilation failed with poisoned candidate configs'
+        assert result.returncode==0,('Trusted web compilation failed with poisoned candidate configs: '
+            +(result.stdout+result.stderr)[-3000:])
         assert not (workspace/'untrusted-config-ran').exists(),'Untrusted configuration executed'
         assert (web/'dist/index.html').is_file()
         assert list((web/'dist/assets').glob('*.js')) and list((web/'dist/assets').glob('*.css'))

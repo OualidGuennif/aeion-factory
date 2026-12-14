@@ -397,6 +397,11 @@ fixtures must pass before the image can qualify PostgreSQL/React feature executi
 The [dated Chromium qualification](../../work/chromium-security-2026-11-03.md) records the
 actual non-root namespace/Seccomp-BPF/TSYNC checks, absent Yama protection, pinned profile,
 primary sources and the requirement to separate untrusted build processes from browser checks.
+The React transition seeds the product with the same lock (test_web_toolchain_lock). After any
+checker lockfile change the owner rebuilds the image from `demo/factory/checker-tools`, re-pins
+`CHECKER_IMAGE` in `product_checks.py` and `IMAGE` in `qualify_chromium.py`, reruns `qualify_chromium.py` and
+`qualify_product_web.py` (which refuses an image whose lock differs from the committed one), then
+the Factory qualification; the lock is a protocol file, so execution stays blocked until then.
 
 Disposable PostgreSQL separates its random bootstrap-administrator, migration-owner and
 application credentials. The candidate application receives only the non-superuser application

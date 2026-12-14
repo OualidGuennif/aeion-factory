@@ -1,3 +1,32 @@
+## Factory web toolchain vite 8.3.5 -> 8.3.8 (AEI-25) — 2026-12-14
+
+- `demo/factory/checker-tools` and `demo/factory/transitions/react`: `"vite": "8.3.8"`, locks
+  regenerated with `npm install --package-lock-only --ignore-scripts --before 2026-11-30`
+  (npm 11.21.3, lockfileVersion 3). 25 entries changed: vite 8.3.8, rolldown and its 14
+  platform bindings 1.2.16 -> 1.2.19, `@rolldown/pluginutils` 1.0.1 -> 1.1.1, and a new optional
+  wasm32-only subtree (`@rolldown/binding-wasm32-wasi` 1.2.19, `@napi-rs/wasm-runtime` 1.2.6,
+  `@emnapi/core`/`runtime` 2.0.0-beta.2, `@emnapi/wasi-threads` 2.2.0, `@tybys/wasm-util`
+  0.10.5, `tslib` 2.9.1). A script checked each: integrity present, registry publish time
+  before the cutoff, no `hasInstallScript`; no same-version entry changed; the two locks are
+  identical apart from the root name. `identity.json` dependency digests recomputed with
+  `_digest`; the old digests made the two React-transition tests in
+  `test_factory_registered_foundation.py` fail with `dependency_template_changed`.
+- `demo/tests/test_web_toolchain_lock.py`: 3 OK; all 3 failed with the old React lock and
+  manifest put back in the transition folder.
+- Native smoke (Node 26.15.0, no Docker, temp copy): `npm ci --ignore-scripts` OK, `npm ls`
+  vite 8.3.8 / rolldown 1.2.19 / vitest 5.1.0, `npm audit --package-lock-only` 0
+  vulnerabilities. The `qualify_product_web.py` synthetic fixture run natively: `build-web.mjs`
+  passed with the poisoned `vite`/`postcss` configs not executed and an invalid `tsconfig`;
+  `dist` holds index, JS and CSS; Vitest exited 0 for the passing test and 1 (1 failed
+  test) for the deliberate failure. Same install and `npm ls` for the React transition.
+- `qualify_product_web.py` now refuses a checker image whose `package-lock.json` sha256 differs
+  from the committed lock; the `node -p` expression matched `sha256sum` natively. Not run in a
+  container: the pinned image predates this lock and needs an owner rebuild.
+- Host `python3 -m unittest discover -s demo/tests`: 964 OK (26 skipped); `tests`: 33 OK;
+  knowledge-check, doc-links and repo-health pass; `tools/template-tests`: only the
+  `test_hooks.py` droid compaction error, which also fails on main; the suites after it pass
+  when run directly.
+
 ## Install supply chain: hashed Python lock and npm --ignore-scripts (AEI-17) — 2026-12-13
 
 - `demo/requirements.lock`: uv 0.13.15 `pip compile --universal --python-version 3.11

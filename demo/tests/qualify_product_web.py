@@ -1,4 +1,5 @@
 """Native frozen web-tool proof using a tiny synthetic React fixture, never product source."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -37,6 +38,13 @@ def main():
             name='aeion-web-proof-'+uuid.uuid4().hex[:12]
             try:return runner._call(args[:1]+['--name',name]+args[1:]+command,**kwargs)
             finally:runner._kill(name)
+        digest=("require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync("
+            "'/opt/aeion-checker/package-lock.json')).digest('hex')")  # The lock the Dockerfile copied.
+        probe=execute(['-w','/opt/aeion-checker',runner.verifier_image,'node','-p',digest],timeout=60)
+        lock_current=probe.returncode==0 and probe.stdout.strip()==hashlib.sha256(
+            (checker/'package-lock.json').read_bytes()).hexdigest()
+        if not lock_current:print('WARNING: the pinned checker image was not built from the committed lockfile; '
+            'rebuild it from demo/factory/checker-tools and update CHECKER_IMAGE',file=sys.stderr)
         result=execute(['-w','/opt/aeion-checker',runner.verifier_image,'node','build-web.mjs'],timeout=120)
         assert result.returncode==0,'Trusted web compilation failed with poisoned candidate configs'
         assert not (workspace/'untrusted-config-ran').exists(),'Untrusted configuration executed'
@@ -54,7 +62,7 @@ def main():
         'product_delivery_claimed':False,'react_typescript_production_build':True,
         'candidate_vite_postcss_and_typescript_configs_ignored':True,'candidate_npm_script_ignored':True,
         'vitest_positive_and_deliberate_failure':True,
-        'network':'none'}
+        'checker_image_lock_matches_commit':lock_current,'network':'none'}
     folder=Path(tempfile.mkdtemp(prefix='aeion-frozen-web-proof-',dir='/private/tmp'))
     (folder/'proof.json').write_text(json.dumps(proof,indent=2)+'\n')
     print(json.dumps({'evidence':str(folder/'proof.json'),**proof}))

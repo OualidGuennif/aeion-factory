@@ -2,8 +2,8 @@
   "acceptance_sha256": "b2121d4a44f296d1622fbc0fa0d033151b3f8eacec644e776d44455dfdc8dbbc",
   "architecture_sha256": "33e7246cc390bdacfbf8da5d7a0b2d7ff48b0774f1833155ac725cb519f06c2e",
   "dependencies": {
-    "package-lock.json": "3f57ef8c70127adec635375f73538d0f090d0a44a57fa96fe6284f4ad96b70bc",
-    "package.json": "c29d233cb44f913a7b1b17ccdae8708060784986266ab303571fb247bd9011fb"
+    "package-lock.json": "d2fbbab683545b830268bbc62706b189058bd3ff4316383cfbba20992ef013a7",
+    "package.json": "03c7241d47c98bf01d964c074e344aac690a3c9d9a4efde99a9ae0dfcacfb704"
   },
   "feature_id": "014",
   "schema_version": 1,

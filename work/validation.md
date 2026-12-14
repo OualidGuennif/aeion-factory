@@ -1,3 +1,16 @@
+## Automated GHCR multi-arch checker image build & re-pin workflow — 2026-12-14
+
+- Added `.github/workflows/checker-image.yml` (SHA-pinned actions, least-privilege per-job
+  permissions): on changes to `demo/factory/checker-tools/**` on `main` (or `workflow_dispatch`),
+  builds `linux/amd64` locally, runs `qualify_product_web.py --require-lock-match` and
+  `qualify_chromium.py` against the candidate before pushing, pushes multi-arch
+  (`linux/amd64,linux/arm64`) to `ghcr.io/oualidguennif/aeion-factory-checker`, and opens a
+  re-pin PR for `CHECKER_IMAGE` in `demo/factory/product_checks.py`.
+- Added `workflow_dispatch` to `.github/workflows/ci.yml` so bot-opened re-pin PRs can run CI.
+- Made `demo/tests/qualify_chromium.py` import `CHECKER_IMAGE` directly from `product_checks.py`
+  and made both qualification scripts cross-platform (`/private/tmp` on macOS, `tempfile.gettempdir()`
+  on Linux runners). Added unit test coverage in `demo/tests/test_web_toolchain_lock.py`.
+
 ## Factory web toolchain vite 8.3.5 -> 8.3.8 (AEI-25) — 2026-12-14
 
 - `demo/factory/checker-tools` and `demo/factory/transitions/react`: `"vite": "8.3.8"`, locks

@@ -1,0 +1,169 @@
+# Builds, qualifies, and publishes the multi-arch Factory checker image to GHCR
+# whenever demo/factory/checker-tools/** changes on main, then opens a PR to
+# re-pin CHECKER_IMAGE in demo/factory/product_checks.py by immutable digest.
+name: Checker Image (GHCR)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'demo/factory/checker-tools/**'
+      - '.github/workflows/checker-image.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: checker-image
+  cancel-in-progress: false
+
+jobs:
+  build-qualify-push:
+    name: Build, qualify, and push multi-arch checker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_ref: ${{ steps.meta.outputs.image_ref }}
+      lock_sha12: ${{ steps.meta.outputs.lock_sha12 }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build local linux/amd64 candidate for live qualification
+        run: |
+          docker buildx build \
+            --platform linux/amd64 \
+            --load \
+            -t aeion-factory-checker:candidate \
+            demo/factory/checker-tools
+
+      - name: Qualify frozen web toolchain (lockfile parity, Vite build, Vitest trap)
+        env:
+          AEION_CHECKER_IMAGE_OVERRIDE: aeion-factory-checker:candidate
+        run: python3 demo/tests/qualify_product_web.py --require-lock-match
+
+      - name: Qualify isolated Chromium sandbox boundary
+        env:
+          AEION_CHECKER_IMAGE_OVERRIDE: aeion-factory-checker:candidate
+        run: python3 demo/tests/qualify_chromium.py
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push multi-arch (amd64 + arm64) image to GHCR
+        id: meta
+        run: |
+          set -euo pipefail
+          IMAGE_REPO="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/aeion-factory-checker"
+          SHORT_SHA="${GITHUB_SHA:0:12}"
+          LOCK_SHA12="$(sha256sum demo/factory/checker-tools/package-lock.json | cut -c1-12)"
+
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --push \
+            --metadata-file /tmp/checker-meta.json \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t "${IMAGE_REPO}:sha-${SHORT_SHA}" \
+            -t "${IMAGE_REPO}:lock-${LOCK_SHA12}" \
+            demo/factory/checker-tools
+
+          DIGEST="$(python3 -c 'import json; print(json.load(open("/tmp/checker-meta.json"))["containerimage.digest"])')"
+          IMAGE_REF="${IMAGE_REPO}@${DIGEST}"
+          echo "Published ${IMAGE_REF}"
+          python3 -c 'import re, sys; assert re.fullmatch(r"ghcr\.io/[a-z0-9._-]+/aeion-factory-checker@sha256:[0-9a-f]{64}", sys.argv[1]), sys.argv[1]' "${IMAGE_REF}"
+
+          {
+            echo "image_ref=${IMAGE_REF}"
+            echo "lock_sha12=${LOCK_SHA12}"
+            echo "short_sha=${SHORT_SHA}"
+          } >> "$GITHUB_OUTPUT"
+
+  open-pin-pr:
+    name: Open digest re-pin PR
+    needs: build-qualify-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Re-pin CHECKER_IMAGE and open PR if digest changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_REF: ${{ needs.build-qualify-push.outputs.image_ref }}
+          LOCK_SHA12: ${{ needs.build-qualify-push.outputs.lock_sha12 }}
+          SHORT_SHA: ${{ needs.build-qualify-push.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          image_ref = os.environ["IMAGE_REF"]
+          p = Path("demo/factory/product_checks.py")
+          src = p.read_text()
+          m = re.search(r"^CHECKER_IMAGE\s*=\s*'([^']+)'", src, re.M)
+          assert m, "CHECKER_IMAGE line not found"
+          if m.group(1) == image_ref:
+              print("CHECKER_IMAGE already matches", image_ref)
+              raise SystemExit(0)
+          new_src = re.sub(
+              r"^CHECKER_IMAGE\s*=\s*'[^']+'",
+              f"CHECKER_IMAGE = '{image_ref}'",
+              src,
+              count=1,
+              flags=re.M,
+          )
+          p.write_text(new_src)
+          print(f"Updated CHECKER_IMAGE -> {image_ref}")
+          PY
+
+          if git diff --quiet; then
+            echo "No pin change needed."
+            exit 0
+          fi
+
+          python3 -m unittest discover -s demo/tests -v
+          tools/knowledge/knowledge-check
+          tools/repo-health/repo-health
+
+          BRANCH="chore/pin-checker-image-${LOCK_SHA12}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${BRANCH}"
+          git add demo/factory/product_checks.py
+          git commit -m "chore(checker): pin GHCR checker image ${LOCK_SHA12}" \
+            -m "Updates CHECKER_IMAGE to ${IMAGE_REF} (built from ${SHORT_SHA}, multi-arch amd64/arm64, qualified via qualify_product_web.py --require-lock-match and qualify_chromium.py)." \
+            -m "Docs-Checked: knowledge/components/factory-flue.md"
+          git push --force-with-lease origin "${BRANCH}"
+
+          EXISTING="$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number // empty')"
+          BODY="$(printf '## Summary\n\nRe-pins `CHECKER_IMAGE` in `demo/factory/product_checks.py` (reused by `demo/tests/qualify_chromium.py`) to the newly built and qualified multi-arch GHCR digest:\n\n- **Image:** `%s`\n- **Source commit:** `%s`\n- **Lockfile sha256 prefix:** `%s`\n- **Qualification gates passed before push:**\n  - `qualify_product_web.py --require-lock-match` (lockfile match + React build + poisoned config trap + Vitest)\n  - `qualify_chromium.py` (isolated Chromium sandbox + Seccomp-BPF + offline check)\n' "${IMAGE_REF}" "${SHORT_SHA}" "${LOCK_SHA12}")"
+
+          if [ -n "${EXISTING}" ]; then
+            gh pr edit "${EXISTING}" --body "${BODY}"
+            echo "Updated existing PR #${EXISTING}"
+          else
+            gh pr create \
+              --base main \
+              --head "${BRANCH}" \
+              --title "chore(checker): pin GHCR checker image (${LOCK_SHA12})" \
+              --body "${BODY}"
+          fi

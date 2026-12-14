@@ -5,13 +5,19 @@ See work/chromium-security-2026-11-03.md for the boundary and primary sources.
 """
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = 'sha256:86d317a94a95fba3bf9e773e02ed308c72e11f0d17a3b4e214f8ae0594d7986f'
+sys.path[:0] = [str(ROOT / 'demo'), str(ROOT / 'demo/app')]
+from factory.product_checks import CHECKER_IMAGE
+
+IMAGE = os.environ.get('AEION_CHECKER_IMAGE_OVERRIDE') or CHECKER_IMAGE
+TMP_ROOT = Path('/private/tmp') if Path('/private/tmp').is_dir() else Path(tempfile.gettempdir())
 PROFILE = ROOT / 'demo/factory/checker-tools/browser-seccomp.json'
 PROFILE_SHA = '774438438b227aba0fafed72591e37bfc68f5718585cc1da28d8d8f2ac53eaea'
 SCRIPT = r'''
@@ -71,7 +77,7 @@ def main():
         result = subprocess.run(flags, input=SCRIPT, capture_output=True, text=True,
                                 timeout=120, env=environment)
         if result.returncode:
-            folder = Path(tempfile.mkdtemp(prefix='aeion-chromium-failed-', dir='/private/tmp'))
+            folder = Path(tempfile.mkdtemp(prefix='aeion-chromium-failed-', dir=str(TMP_ROOT)))
             (folder / 'diagnostic.log').write_text(result.stderr[-8000:])
             raise RuntimeError('browser_qualification_failed: ' + str(folder / 'diagnostic.log'))
         proof = json.loads(result.stdout)
@@ -81,7 +87,7 @@ def main():
     proof.update(kind='isolated_chromium_boundary', image_id=IMAGE, profile_sha256=PROFILE_SHA,
                  host_mounts=False, host_ports=False, product_modified=False,
                  feature_qualified=False, real_model_requests=0)
-    folder = Path(tempfile.mkdtemp(prefix='aeion-chromium-proof-', dir='/private/tmp'))
+    folder = Path(tempfile.mkdtemp(prefix='aeion-chromium-proof-', dir=str(TMP_ROOT)))
     evidence = folder / 'proof.json'
     evidence.write_text(json.dumps(proof, sort_keys=True, indent=2) + '\n')
     print(json.dumps({'status': 'passed', 'evidence': str(evidence), **proof}))

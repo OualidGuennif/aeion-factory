@@ -11,6 +11,11 @@
   `docker` both exit before any subprocess call with the venv untouched (mutation-checked).
 - Not run: `demo/install.py` itself and the live pull (agents have no Docker); CI `docker-demo`
   exercises it.
+- Correction: at `9770266`, `tools/knowledge/doc-links --diff origin/main` fails L3
+  (`demo/README.md` changed, `knowledge/components/docker-demo.md` did not). The earlier PASS
+  matches a run with the edits still uncommitted (`--diff` without `--worktree` ignores them).
+  PR #74 merged before the fix. A follow-up states the install-only pull in `docker-demo.md`;
+  `doc-links --diff origin/main`, knowledge-check, doc-links and repo-health pass.
 
 ## Automated GHCR multi-arch checker image build & re-pin workflow — 2026-12-14
 

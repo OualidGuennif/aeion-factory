@@ -87,7 +87,9 @@ only with hashed paths and an isolated passing base suite; a simulated receipt n
 
 The current external product checker packages production before candidate unit tests and gives
 tests a different workspace. Its app and Node/browser acceptance run in different PID/filesystem
-namespaces over an owned disposable database loopback. The verifier sees neither source nor
+namespaces over an owned disposable database loopback. The checker image is pinned by digest
+(`CHECKER_IMAGE`) and pulled only by `demo/install.py` during provisioning; execution never pulls,
+so a missing image holds the check. The verifier sees neither source nor
 database credentials. Native qualifications, real model results, protected merges and actual
 PostgreSQL/React deployment remain distinct evidence. Obsolete mobile snapshot instructions
 are historical; the current product roadmap is React DOM web.

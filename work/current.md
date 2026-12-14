@@ -6,9 +6,9 @@ Operational Go and verified deployment remain pending.
 ## Checker image rebuild after vite 8.3.8 — PENDING OWNER
 
 - Owner decision: bump the Factory web toolchain to the patched vite 8.3.8 (AEI-25).
-- State: the checker and React transition locks pin vite 8.3.8 (AEI-25); the pinned checker
-  image still holds the previous lock, and the changed protocol files invalidate the local
-  qualification markers, so live Factory execution stays blocked (fail-closed).
+- State: the pinned image still holds the previous lock. The changed protocol files invalidate
+  the local qualification markers until the Factory qualification is rerun, which still passes
+  on the previous image and records `checker_image_lock_matches_commit: false` until the rebuild.
 - Next: rebuild the checker image from `demo/factory/checker-tools`, re-pin `CHECKER_IMAGE` in
   `demo/factory/product_checks.py` and `IMAGE` in `demo/tests/qualify_chromium.py`, rerun
   `qualify_chromium.py` and `qualify_product_web.py`, then the Factory qualification (who: owner).

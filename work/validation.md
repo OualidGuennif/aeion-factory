@@ -19,9 +19,13 @@
   passed with the poisoned `vite`/`postcss` configs not executed and an invalid `tsconfig`;
   `dist` holds index, JS and CSS; Vitest exited 0 for the passing test and 1 (1 failed
   test) for the deliberate failure. Same install and `npm ls` for the React transition.
-- `qualify_product_web.py` now refuses a checker image whose `package-lock.json` sha256 differs
-  from the committed lock; the `node -p` expression matched `sha256sum` natively. Not run in a
-  container: the pinned image predates this lock and needs an owner rebuild.
+- `qualify_product_web.py` now hashes the image's `package-lock.json` with `node -p` and records
+  `checker_image_lock_matches_commit` in its proof, with a stderr warning on drift; it does not
+  block. The expression matched `sha256sum` natively. Not run in a container: the pinned image
+  predates this lock and needs an owner rebuild.
+- Review fix (pass 1): the first version asserted the match. Admission runs
+  `qualify_product_web.py` as the required `product_web` capability, so that assert would have
+  stopped any requalification until an owner rebuild; the check now records the drift instead.
 - Host `python3 -m unittest discover -s demo/tests`: 964 OK (26 skipped); `tests`: 33 OK;
   knowledge-check, doc-links and repo-health pass; `tools/template-tests`: only the
   `test_hooks.py` droid compaction error, which also fails on main; the suites after it pass

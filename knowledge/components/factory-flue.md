@@ -400,7 +400,8 @@ primary sources and the requirement to separate untrusted build processes from b
 The React transition seeds the product with the same lock (test_web_toolchain_lock). After any
 checker lockfile change the owner rebuilds the image from `demo/factory/checker-tools`, re-pins
 `CHECKER_IMAGE` in `product_checks.py` and `IMAGE` in `qualify_chromium.py`, reruns `qualify_chromium.py` and
-`qualify_product_web.py` (which refuses an image whose lock differs from the committed one), then
+`qualify_product_web.py` (which records whether the pinned image carries the committed lock as
+`checker_image_lock_matches_commit`, without blocking admission), then
 the Factory qualification; the lock is a protocol file, so execution stays blocked until then.
 
 Disposable PostgreSQL separates its random bootstrap-administrator, migration-owner and

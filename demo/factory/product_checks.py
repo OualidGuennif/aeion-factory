@@ -280,7 +280,7 @@ def registered_acceptance(root, task):
 def acceptance_prompt(task, interfaces, feedback=None):
     base_prompt = ('Prepare an executable EXTERNAL black-box acceptance file as JavaScript ESM.\n'
         'Import test from node:test and assert from node:assert/strict. Use test() and real assertions (e.g. assert.equal, assert.ok).\n'
-        'The verifier has Node26, fetch and Playwright1.64.1. Base URL is http://127.0.0.1:8080.\n'
+        'The verifier has Node26, fetch and Playwright1.66.0. Base URL is http://127.0.0.1:8080.\n'
         'It has NO application classes, database credentials, source code, shell authority or host files.\n'
         'Do not run application commands. No skipped/todo/only tests, mocks, arbitrary sleeps or remote requests.\n'
         'Use bounded fetch timeouts. Playwright must use chromiumSandbox:true, channel:chromium.\n'

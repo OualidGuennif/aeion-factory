@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,8 @@ IMAGE = os.environ.get('AEION_CHECKER_IMAGE_OVERRIDE') or CHECKER_IMAGE
 TMP_ROOT = Path('/private/tmp') if Path('/private/tmp').is_dir() else Path(tempfile.gettempdir())
 PROFILE = ROOT / 'demo/factory/checker-tools/browser-seccomp.json'
 PROFILE_SHA = '774438438b227aba0fafed72591e37bfc68f5718585cc1da28d8d8f2ac53eaea'
+# First build carrying the Chrome security fixes in 158.0.8127.107 / 159.0.8154.58; raise it with the toolchain.
+MIN_CHROMIUM = (159, 0, 8154, 58)
 SCRIPT = r'''
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -61,6 +64,13 @@ const { chromium } = require('playwright');
 '''
 
 
+def chromium_at_least(version, floor=MIN_CHROMIUM):
+    """True only for an exact a.b.c.d version at or above floor; anything else fails closed."""
+    if not isinstance(version, str) or not re.fullmatch(r'\d+(?:\.\d+){3}', version, re.ASCII):
+        return False
+    return tuple(int(part) for part in version.split('.')) >= tuple(floor)
+
+
 def main():
     if hashlib.sha256(PROFILE.read_bytes()).hexdigest() != PROFILE_SHA:
         raise ValueError('browser_profile_changed')
@@ -84,10 +94,14 @@ def main():
                 'browser_qualification_failed: ' + str(folder / 'diagnostic.log') + '\n' + diag[-3000:]
             )
         proof = json.loads(result.stdout)
+        if not chromium_at_least(proof.get('browser')):
+            raise RuntimeError('browser_below_floor: ' + repr(proof.get('browser')) + ' < '
+                               + '.'.join(map(str, MIN_CHROMIUM)))
     finally:
         subprocess.run(['docker', 'rm', '-f', name], capture_output=True, timeout=30,
                        env={'PATH': environment['PATH']})
     proof.update(kind='isolated_chromium_boundary', image_id=IMAGE, profile_sha256=PROFILE_SHA,
+                 min_chromium='.'.join(map(str, MIN_CHROMIUM)),
                  host_mounts=False, host_ports=False, product_modified=False,
                  feature_qualified=False, real_model_requests=0)
     folder = Path(tempfile.mkdtemp(prefix='aeion-chromium-proof-', dir=str(TMP_ROOT)))

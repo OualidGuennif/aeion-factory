@@ -1,6 +1,8 @@
 """Native frozen web-tool proof using a tiny synthetic React fixture, never product source."""
+import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -8,12 +10,18 @@ import tempfile
 import uuid
 
 ROOT=Path(__file__).resolve().parents[2]
+TMP_ROOT=Path('/private/tmp') if Path('/private/tmp').is_dir() else Path(tempfile.gettempdir())
 sys.path[:0]=[str(ROOT/'demo'),str(ROOT/'demo/app')]
 from factory.product_checks import ProductCheckRunner
 
 
 def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--require-lock-match',action='store_true')
+    opts=parser.parse_args()
     runner=ProductCheckRunner(ROOT)
+    override=os.environ.get('AEION_CHECKER_IMAGE_OVERRIDE')
+    if override:runner.verifier_image=override
     checker=ROOT/'demo/factory/checker-tools'
     with tempfile.TemporaryDirectory(prefix='aeion-synthetic-web-tool-') as directory:
         workspace=Path(directory);web=workspace/'demo/forum-web';(web/'src').mkdir(parents=True)
@@ -43,8 +51,11 @@ def main():
         probe=execute(['-w','/opt/aeion-checker',runner.verifier_image,'node','-p',digest],timeout=60)
         lock_current=probe.returncode==0 and probe.stdout.strip()==hashlib.sha256(
             (checker/'package-lock.json').read_bytes()).hexdigest()
-        if not lock_current:print('WARNING: the pinned checker image was not built from the committed lockfile; '
-            'rebuild it from demo/factory/checker-tools and update CHECKER_IMAGE',file=sys.stderr)
+        if not lock_current:
+            print('WARNING: the pinned checker image was not built from the committed lockfile; '
+                'rebuild it from demo/factory/checker-tools and update CHECKER_IMAGE',file=sys.stderr)
+            if opts.require_lock_match:
+                raise AssertionError('Checker image /opt/aeion-checker/package-lock.json does not match committed lockfile')
         result=execute(['-w','/opt/aeion-checker',runner.verifier_image,'node','build-web.mjs'],timeout=120)
         assert result.returncode==0,'Trusted web compilation failed with poisoned candidate configs'
         assert not (workspace/'untrusted-config-ran').exists(),'Untrusted configuration executed'
@@ -63,7 +74,7 @@ def main():
         'candidate_vite_postcss_and_typescript_configs_ignored':True,'candidate_npm_script_ignored':True,
         'vitest_positive_and_deliberate_failure':True,
         'checker_image_lock_matches_commit':lock_current,'network':'none'}
-    folder=Path(tempfile.mkdtemp(prefix='aeion-frozen-web-proof-',dir='/private/tmp'))
+    folder=Path(tempfile.mkdtemp(prefix='aeion-frozen-web-proof-',dir=str(TMP_ROOT)))
     (folder/'proof.json').write_text(json.dumps(proof,indent=2)+'\n')
     print(json.dumps({'evidence':str(folder/'proof.json'),**proof}))
 

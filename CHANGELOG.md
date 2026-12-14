@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Automate multi-arch (`amd64`/`arm64`) Factory checker image builds, live qualification
+  (`qualify_product_web.py --require-lock-match` and `qualify_chromium.py`), GHCR publication,
+  and `CHECKER_IMAGE` digest re-pin PRs via `.github/workflows/checker-image.yml`, with
+  `qualify_chromium.py` reusing `CHECKER_IMAGE` as a single source of truth.
+
 - Bump the Factory checker and React transition toolchain from vite 8.3.5 to 8.3.8
   (GHSA-p4f5-76q4-ffq7); the checker image must be rebuilt and requalified by the owner.
 

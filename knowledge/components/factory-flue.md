@@ -397,12 +397,15 @@ fixtures must pass before the image can qualify PostgreSQL/React feature executi
 The [dated Chromium qualification](../../work/chromium-security-2026-11-03.md) records the
 actual non-root namespace/Seccomp-BPF/TSYNC checks, absent Yama protection, pinned profile,
 primary sources and the requirement to separate untrusted build processes from browser checks.
-The React transition seeds the product with the same lock (test_web_toolchain_lock). After any
-checker lockfile change the owner rebuilds the image from `demo/factory/checker-tools`, re-pins
-`CHECKER_IMAGE` in `product_checks.py` and `IMAGE` in `qualify_chromium.py`, reruns `qualify_chromium.py` and
-`qualify_product_web.py` (which records whether the pinned image carries the committed lock as
-`checker_image_lock_matches_commit`, without blocking admission), then
-the Factory qualification; the lock is a protocol file, so execution stays blocked until then.
+The React transition seeds the product with the same lock (test_web_toolchain_lock). Whenever
+`demo/factory/checker-tools/**` changes on `main`, `.github/workflows/checker-image.yml` builds
+the checker image in GitHub Actions, runs `qualify_product_web.py --require-lock-match` and
+`qualify_chromium.py` against the freshly built candidate before publishing, pushes the
+multi-arch (`linux/amd64`, `linux/arm64`) image to `ghcr.io/oualidguennif/aeion-factory-checker`,
+and opens a PR to re-pin the single digest constant `CHECKER_IMAGE` in `product_checks.py`
+(reused directly by `qualify_chromium.py`). Local qualification still runs `qualify_product_web.py`
+(which records `checker_image_lock_matches_commit` without blocking admission) and the Factory
+qualification; the lock is a protocol file, so execution stays blocked until then.
 
 Disposable PostgreSQL separates its random bootstrap-administrator, migration-owner and
 application credentials. The candidate application receives only the non-superuser application

@@ -78,8 +78,11 @@ def main():
                                 timeout=120, env=environment)
         if result.returncode:
             folder = Path(tempfile.mkdtemp(prefix='aeion-chromium-failed-', dir=str(TMP_ROOT)))
-            (folder / 'diagnostic.log').write_text(result.stderr[-8000:])
-            raise RuntimeError('browser_qualification_failed: ' + str(folder / 'diagnostic.log'))
+            diag = (result.stderr or result.stdout)[-8000:]
+            (folder / 'diagnostic.log').write_text(diag)
+            raise RuntimeError(
+                'browser_qualification_failed: ' + str(folder / 'diagnostic.log') + '\n' + diag[-3000:]
+            )
         proof = json.loads(result.stdout)
     finally:
         subprocess.run(['docker', 'rm', '-f', name], capture_output=True, timeout=30,

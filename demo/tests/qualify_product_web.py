@@ -35,15 +35,14 @@ def main():
         for name in ('vite.config.cjs','postcss.config.cjs'):(web/name).write_text(trap)
         (web/'tsconfig.json').write_text('deliberately invalid candidate configuration')
         (web/'node_modules').symlink_to('/opt/aeion-checker/node_modules')
-        # Linux runners own tempdirs as UID != 1000; make the disposable fixture writable by container UID 1000.
-        for folder in (workspace, workspace/'demo', web, web/'src'):
-            os.chmod(folder, 0o777)
-        for item in web.rglob('*'):
-            if item.is_file() and not item.is_symlink():
-                os.chmod(item, 0o644)
-        args=['run','--rm','--network','none','--read-only','--user','1000:1000','-e','HOME=/tmp',
+        uid,gid=(os.getuid(),os.getgid()) if os.getuid()!=0 else (1000,1000)
+        if os.getuid()==0:
+            for folder in (workspace,workspace/'demo',web,web/'src'):os.chown(folder,uid,gid)
+            for item in web.rglob('*'):
+                if item.is_file() and not item.is_symlink():os.chown(item,uid,gid)
+        args=['run','--rm','--network','none','--read-only','--user',f'{uid}:{gid}','-e','HOME=/tmp',
             '--cap-drop','ALL','--security-opt','no-new-privileges','--memory','1g','--cpus','2',
-            '--pids-limit','128','--tmpfs','/tmp:rw,exec,size=512m',
+            '--pids-limit','128','--tmpfs','/tmp:rw,exec,mode=1777,size=512m',
             '-v',str(workspace)+':/workspace','-v',str(checker/'build-web.mjs')+':/opt/aeion-checker/build-web.mjs:ro']
         config=checker/'tsconfig.web.json'
         if config.is_file():args+=['-v',str(config)+':/opt/aeion-checker/tsconfig.web.json:ro']

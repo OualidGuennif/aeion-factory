@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `demo/install.py` pulls the pinned checker image by digest (`CHECKER_IMAGE`) during trusted
+  provisioning, requires Docker and refuses a mutable reference; execution still never pulls.
 - Automate multi-arch (`amd64`/`arm64`) Factory checker image builds, live qualification
   (`qualify_product_web.py --require-lock-match` and `qualify_chromium.py`), GHCR publication,
   and `CHECKER_IMAGE` digest re-pin PRs via `.github/workflows/checker-image.yml`, with

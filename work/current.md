@@ -3,17 +3,16 @@
 Updated 2026-11-21. Current facts only; historical evidence is in HANDOVER.md and validation.md.
 Operational Go and verified deployment remain pending.
 
-## Checker image rebuild after vite 8.3.8 — PENDING OWNER
+## Checker image GHCR re-pin — PENDING OWNER REQUALIFICATION
 
 - Owner decision: bump the Factory web toolchain to the patched vite 8.3.8 (AEI-25).
-- State: the pinned image still holds the previous lock. The changed protocol files invalidate
-  the local qualification markers until the Factory qualification is rerun, which still passes
-  on the previous image and records `checker_image_lock_matches_commit: false` until the rebuild.
-- Next: rebuild the checker image from `demo/factory/checker-tools`, re-pin `CHECKER_IMAGE` in
-  `demo/factory/product_checks.py` and `IMAGE` in `demo/tests/qualify_chromium.py`, rerun
-  `qualify_chromium.py` and `qualify_product_web.py`, then the Factory qualification (who: owner).
+- State: the checker-image workflow built, qualified and published the GHCR digest; PR #74
+  re-pins `CHECKER_IMAGE` to it and makes `demo/install.py` pull it.
+- Next: after #74 merges, rerun `python3 demo/install.py` (pulls the digest), `qualify_chromium.py`,
+  `qualify_product_web.py` (expect `checker_image_lock_matches_commit: true`), then the Factory
+  qualification; the pin changes a protocol file, so local markers are invalid until then (who: owner).
 - Blocker: agents have no Docker.
-- Evidence: [validation](validation.md), [provisioning](../knowledge/components/factory-flue.md).
+- Evidence: PR #74, [validation](validation.md), [provisioning](../knowledge/components/factory-flue.md).
 
 ## Factory and Agora audit — ACTIVE LOCALLY
 

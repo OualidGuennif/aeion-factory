@@ -21,7 +21,7 @@ from .postgres import DisposablePostgres, DATABASE, APP_USERNAME, MIGRATION_USER
 from .preparation import PreparationError, REPOSITORY, _digest
 from .target import ProtectedCheck, Target, _git
 
-CHECKER_IMAGE = 'sha256:86d317a94a95fba3bf9e773e02ed308c72e11f0d17a3b4e214f8ae0594d7986f'
+CHECKER_IMAGE = 'ghcr.io/oualidguennif/aeion-factory-checker@sha256:fd9e42ca2c8e3cd0f13226d652c91bf05aa42853a0213e54cb9662b9959c7bd5'
 GRADLE = '/tools/gradle-9.8.2/bin/gradle'
 APP = 'demo/forum-app/'
 WEB = 'demo/forum-web/'

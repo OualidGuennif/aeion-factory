@@ -151,7 +151,10 @@ jobs:
           git add demo/factory/product_checks.py
           git commit -m "chore(checker): pin GHCR checker image ${LOCK_SHA12}" \
             -m "Updates CHECKER_IMAGE to ${IMAGE_REF} (built from ${SHORT_SHA}, multi-arch amd64/arm64, qualified via qualify_product_web.py --require-lock-match and qualify_chromium.py)." \
-            -m "Docs-Checked: knowledge/components/factory-flue.md"
+            -m "Docs-Checked: knowledge/components/factory-architecture.md -- digest-only CHECKER_IMAGE pin update" \
+            -m "Docs-Checked: knowledge/components/factory-flue.md -- digest-only CHECKER_IMAGE pin update" \
+            -m "Docs-Checked: knowledge/operations/feature-authoring.md -- digest-only CHECKER_IMAGE pin update"
+          tools/knowledge/doc-links --diff origin/main
           git push --force-with-lease origin "${BRANCH}"
 
           EXISTING="$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number // empty')"

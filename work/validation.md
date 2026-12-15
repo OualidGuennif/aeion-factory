@@ -1,3 +1,22 @@
+## Formula gate order and strict typing — 2026-12-15
+
+- Review fix for #77 (pass 1, merged before the review). Findings reproduced at `26f230a`:
+  `compile_formula()` checked only that the three gate handlers existed and read the first
+  publish step, so protected checks after publish, reviewers skipping the checks and an extra
+  root publish step compiled. Wrong TOML types (`handler = []`, `distinct_families = "2"`,
+  `policy = "x"`, ~5000-deep arrays) raised TypeError/ValueError/RecursionError through
+  `Catalog.bind_pack()`/`contract_current()`; `distinct_families = nan` or `2.5` was accepted.
+- Fix in `demo/factory/formula.py`: exactly one step per gate handler, a single freeze root,
+  writable steps before the protected checks, reviewers after them, a single publish sink that
+  directly needs every reviewer; typed `handler`/`target`/`read_only`/`policy`, an integer
+  `distinct_families >= 2`, and `RecursionError` mapped to `invalid_toml`. Canonical formula
+  and pack bytes, `formula_sha256`, `pack_sha256` and `stages` are unchanged.
+- `demo/tests/test_factory_packs.py`: 8 gate-order cases with exact codes, 19 typing cases, and
+  the catalog boundary (contract invalidated without raising; `contract_pack_invalid`); each
+  mutation asserts the text changed. Mutation check: presence-only gates with `publish_steps[0]`
+  fail 8/8 order cases; dropping the `type(v) is int` guard fails 6; dropping `RecursionError`
+  fails both deep-array cases. Restored: 7 tests OK.
+
 ## Checker image GHCR re-pin, install pull — 2026-12-14
 
 - PR #74 (bot) re-pins `CHECKER_IMAGE` to

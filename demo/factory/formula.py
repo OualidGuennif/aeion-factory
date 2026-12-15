@@ -86,7 +86,7 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
     raw = _read_confined_bytes(Path(factory_root), parts, f"formula:{rel_path}")
     try:
         doc = tomllib.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError):
         raise FormulaPackError(f"formula:{rel_path}:invalid_toml") from None
 
     if doc.get("schema") != FORMULA_SCHEMA:
@@ -97,6 +97,9 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
         raise FormulaPackError("formula_id_invalid")
     if not isinstance(version, str) or not SEMVER_RE.fullmatch(version):
         raise FormulaPackError("formula_version_invalid")
+    policy = doc.get("policy", {})
+    if not isinstance(policy, dict):
+        raise FormulaPackError("formula_policy_invalid")
 
     steps = doc.get("steps")
     if not isinstance(steps, list) or not steps:
@@ -112,8 +115,18 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
         kind = step.get("kind")
         if kind not in ("control", "work"):
             raise FormulaPackError(f"formula_step_kind_invalid:{sid}")
-        if kind == "control" and step.get("handler") not in FACTORY_CONTROL_HANDLERS:
-            raise FormulaPackError(f"formula_unknown_handler:{step.get('handler')!r}")
+        if kind == "control":
+            handler = step.get("handler")
+            if not isinstance(handler, str) or handler not in FACTORY_CONTROL_HANDLERS:
+                raise FormulaPackError(f"formula_unknown_handler:{handler!r}")
+        else:
+            if "handler" in step:
+                raise FormulaPackError(f"formula_work_handler_forbidden:{sid}")
+            target = step.get("target")
+            if not isinstance(target, str) or not target:
+                raise FormulaPackError(f"formula_step_field_invalid:{sid}:target")
+            if not isinstance(step.get("read_only"), bool):
+                raise FormulaPackError(f"formula_step_field_invalid:{sid}:read_only")
         needs = step.get("needs", [])
         if not isinstance(needs, list) or not all(isinstance(n, str) for n in needs):
             raise FormulaPackError(f"formula_step_needs_invalid:{sid}")
@@ -197,7 +210,7 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
         "id": fid,
         "version": version,
         "path": rel_path,
-        "policy": dict(doc.get("policy") or {}),
+        "policy": dict(policy),
         "stages": stages,
         "steps": steps,
         "formula_sha256": hashlib.sha256(raw).hexdigest(),
@@ -212,7 +225,7 @@ def load_product_pack(factory_root, pack_id="product-web-postgres"):
     raw = _read_confined_bytes(root, ["packs", pack_id, "pack.toml"], f"pack:{pack_id}")
     try:
         doc = tomllib.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError):
         raise FormulaPackError(f"pack:{pack_id}:invalid_toml") from None
 
     if doc.get("schema") != PACK_SCHEMA:
@@ -236,7 +249,8 @@ def load_product_pack(factory_root, pack_id="product-web-postgres"):
     publisher = roles.get("publisher")
     if not isinstance(author, dict) or author.get("can_push_main") is not False or author.get("can_merge") is not False or author.get("can_modify_packs") is not False:
         raise FormulaPackError("pack_author_boundary_weakened")
-    if not isinstance(reviewer, dict) or reviewer.get("read_only") is not True or reviewer.get("distinct_families", 0) < 2:
+    families = reviewer.get("distinct_families") if isinstance(reviewer, dict) else None
+    if not isinstance(reviewer, dict) or reviewer.get("read_only") is not True or not (type(families) is int and families >= 2):
         raise FormulaPackError("pack_reviewer_boundary_weakened")
     if not isinstance(publisher, dict) or publisher.get("requires_frozen_digest") is not True or publisher.get("can_merge") is not False:
         raise FormulaPackError("pack_publisher_boundary_weakened")

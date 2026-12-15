@@ -148,6 +148,30 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
     handlers = {s.get("handler") for s in steps if s.get("kind") == "control"}
     if not FACTORY_CONTROL_HANDLERS.issubset(handlers):
         raise FormulaPackError("formula_missing_mandatory_control_gates")
+    gate = {}
+    for handler in sorted(FACTORY_CONTROL_HANDLERS):
+        matches = [sid for sid, s in by_id.items() if s["kind"] == "control" and s.get("handler") == handler]
+        if len(matches) != 1:
+            raise FormulaPackError(f"formula_control_gate_count:{handler}")
+        gate[handler] = matches[0]
+    freeze = gate["freeze_feature_contract"]
+    checks = gate["run_protected_checks"]
+    publish = gate["publish_frozen_branch"]
+
+    # Transitive ancestors, filled wave by wave so every dependency is already resolved.
+    ancestors = {}
+    for wave in stages:
+        for sid in wave:
+            ancestors[sid] = set()
+            for dep in by_id[sid].get("needs", []):
+                ancestors[sid] |= {dep} | ancestors[dep]
+
+    if by_id[freeze].get("needs") or any(freeze not in ancestors[sid] for sid in by_id if sid != freeze):
+        raise FormulaPackError("formula_freeze_not_root")
+    for sid in sorted(by_id):
+        step = by_id[sid]
+        if step["kind"] == "work" and step.get("read_only") is not True and sid not in ancestors[checks]:
+            raise FormulaPackError(f"formula_write_after_protected_checks:{sid}")
 
     reviewers = [
         s["id"]
@@ -158,9 +182,14 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
     ]
     if len(reviewers) < 2:
         raise FormulaPackError("formula_requires_two_read_only_reviewers")
+    for sid in reviewers:
+        if checks not in ancestors[sid]:
+            raise FormulaPackError(f"formula_review_before_protected_checks:{sid}")
 
-    publish_steps = [s for s in steps if s.get("handler") == "publish_frozen_branch"]
-    if not publish_steps or not set(reviewers).issubset(set(publish_steps[0].get("needs", []))):
+    for sid in sorted(by_id):
+        if sid != publish and sid not in ancestors[publish]:
+            raise FormulaPackError(f"formula_publish_not_final:{sid}")
+    if not set(reviewers).issubset(set(by_id[publish].get("needs", []))):
         raise FormulaPackError("formula_publish_must_depend_on_both_reviewers")
 
     return {

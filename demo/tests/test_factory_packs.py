@@ -81,6 +81,68 @@ class FactoryPacksTests(unittest.TestCase):
             with self.assertRaisesRegex(FormulaPackError, "formula_requires_two_read_only_reviewers"):
                 load_product_pack(root, "product-web-postgres")
 
+    def _mutate(self, text, edits):
+        for old, new in edits:
+            mutated = text.replace(old, new)
+            self.assertNotEqual(mutated, text, old)
+            text = mutated
+        return text
+
+    def test_formula_gate_order_is_enforced_by_reachability(self):
+        before_publish = '[[steps]]\nid = "publish_pr"'
+        reviewer_needs = 'needs = ["protected_checks"]\ntarget = "reviewer:'
+
+        def insert(block):
+            return (before_publish, block + "\n" + before_publish)
+
+        cases = {
+            "checks_after_publish_reviewers_skip_checks": ([
+                ('needs = ["author_build"]\nhandler = "run_protected_checks"',
+                 'needs = ["publish_pr"]\nhandler = "run_protected_checks"'),
+                (reviewer_needs, 'needs = ["author_build"]\ntarget = "reviewer:'),
+            ], "formula_review_before_protected_checks:reviewer_a"),
+            "extra_publish_without_needs": ([
+                insert('[[steps]]\nid = "publish_early"\nkind = "control"\nhandler = "publish_frozen_branch"\n'),
+            ], "formula_control_gate_count:publish_frozen_branch"),
+            "duplicate_freeze": ([
+                insert('[[steps]]\nid = "admit_again"\nkind = "control"\nneeds = ["admit_freeze"]\n'
+                       'handler = "freeze_feature_contract"\n'),
+            ], "formula_control_gate_count:freeze_feature_contract"),
+            "duplicate_protected_checks": ([
+                insert('[[steps]]\nid = "checks_again"\nkind = "control"\nneeds = ["protected_checks"]\n'
+                       'handler = "run_protected_checks"\n'),
+            ], "formula_control_gate_count:run_protected_checks"),
+            "writable_step_after_checks": ([
+                insert('[[steps]]\nid = "author_fixup"\nkind = "work"\nneeds = ["protected_checks"]\n'
+                       'target = "author"\nread_only = false\n'),
+                (reviewer_needs, 'needs = ["author_fixup"]\ntarget = "reviewer:'),
+            ], "formula_write_after_protected_checks:author_fixup"),
+            "reviewer_skips_checks": ([
+                ('needs = ["protected_checks"]\ntarget = "reviewer:secondary"',
+                 'needs = ["author_build"]\ntarget = "reviewer:secondary"'),
+            ], "formula_review_before_protected_checks:reviewer_b"),
+            "dangling_read_only_step": ([
+                insert('[[steps]]\nid = "lint_probe"\nkind = "work"\nneeds = ["protected_checks"]\n'
+                       'target = "observer"\nread_only = true\n'),
+            ], "formula_publish_not_final:lint_probe"),
+            "second_root_work_step": ([
+                insert('[[steps]]\nid = "scout"\nkind = "work"\ntarget = "author"\nread_only = false\n'),
+                ('needs = ["prepare_acceptance"]', 'needs = ["prepare_acceptance", "scout"]'),
+            ], "formula_freeze_not_root"),
+        }
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._copy_factory_subset(root)
+            ffile = root / "formulas/feature-delivery.toml"
+            orig_f = ffile.read_text(encoding="utf-8")
+            for name, (edits, code) in cases.items():
+                with self.subTest(name):
+                    ffile.write_text(self._mutate(orig_f, edits), encoding="utf-8")
+                    with self.assertRaisesRegex(FormulaPackError, f"^{code}$"):
+                        compile_formula(root)
+                    with self.assertRaisesRegex(FormulaPackError, f"^{code}$"):
+                        load_product_pack(root, "product-web-postgres")
+
     def test_catalog_contract_invalidates_when_pack_or_formula_changes(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

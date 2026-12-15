@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ignore and untrack the local `tools/evals/results.jsonl` and keep only `.factory/settings.json`
+  and `.factory/README.md` tracked, per Æion Template v4.7.0 `.gitignore`.
 - `demo/factory/formula.py` enforces formula gate order by DAG reachability and refuses ill-typed
   formula/pack values, over-deep TOML and oversized integers as `FormulaPackError` (review follow-up to #77).
 - `demo/install.py` pulls the pinned checker image by digest (`CHECKER_IMAGE`) during trusted

@@ -12,6 +12,12 @@ node_modules/
 .venv/
 CLAUDE-SECURITY-*/
 temporary_tools/
+# Evaluation records grow with every run and stay on this machine.
+tools/evals/results.jsonl
+# .factory/ belongs to Factory's Droid; only its config is tracked, older local state stays ignored.
+.factory/*
+!.factory/settings.json
+!.factory/README.md
 work/handovers/
 .tmp/
 /state_of_the_art research/

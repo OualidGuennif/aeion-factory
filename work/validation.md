@@ -1,3 +1,14 @@
+## Template v4.7.0 CI fix: local eval records — 2026-12-15
+
+- PR #79 at `6977929`: CI `./tools/template-tests` failed with hook tests 1290 passed, 6 failed,
+  all `FAIL path deny: {middle,outer,docs,security,watch,review} reads tools/evals/results.jsonl`
+  (F39 loop guard, run 49554659892). The guard denies paths `git check-ignore` reports; this repo
+  never ignored the file and tracked one stale record (8303734), which `git check-ignore` never
+  reports.
+- Fix: template v4.7.0 `.gitignore` lines (`tools/evals/results.jsonl`, `.factory/*` with its two
+  config exceptions, verified against template `fe43f9b`), and `git rm --cached` of the record.
+  `git ls-files .factory` unchanged; `git check-ignore` reports nothing for the two config files.
+
 ## Formula gate order and strict typing — 2026-12-15
 
 - Review fix for #77 (pass 1, merged before the review). Findings reproduced at `26f230a`:

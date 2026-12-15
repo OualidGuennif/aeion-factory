@@ -86,7 +86,8 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
     raw = _read_confined_bytes(Path(factory_root), parts, f"formula:{rel_path}")
     try:
         doc = tomllib.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+    # ValueError covers TOMLDecodeError, UnicodeDecodeError and the int_max_str_digits (4300) limit.
+    except (ValueError, RecursionError):
         raise FormulaPackError(f"formula:{rel_path}:invalid_toml") from None
 
     if doc.get("schema") != FORMULA_SCHEMA:
@@ -97,6 +98,9 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
         raise FormulaPackError("formula_id_invalid")
     if not isinstance(version, str) or not SEMVER_RE.fullmatch(version):
         raise FormulaPackError("formula_version_invalid")
+    policy = doc.get("policy", {})
+    if not isinstance(policy, dict):
+        raise FormulaPackError("formula_policy_invalid")
 
     steps = doc.get("steps")
     if not isinstance(steps, list) or not steps:
@@ -112,8 +116,18 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
         kind = step.get("kind")
         if kind not in ("control", "work"):
             raise FormulaPackError(f"formula_step_kind_invalid:{sid}")
-        if kind == "control" and step.get("handler") not in FACTORY_CONTROL_HANDLERS:
-            raise FormulaPackError(f"formula_unknown_handler:{step.get('handler')!r}")
+        if kind == "control":
+            handler = step.get("handler")
+            if not isinstance(handler, str) or handler not in FACTORY_CONTROL_HANDLERS:
+                raise FormulaPackError(f"formula_unknown_handler:{handler!r}")
+        else:
+            if "handler" in step:
+                raise FormulaPackError(f"formula_work_handler_forbidden:{sid}")
+            target = step.get("target")
+            if not isinstance(target, str) or not target:
+                raise FormulaPackError(f"formula_step_field_invalid:{sid}:target")
+            if not isinstance(step.get("read_only"), bool):
+                raise FormulaPackError(f"formula_step_field_invalid:{sid}:read_only")
         needs = step.get("needs", [])
         if not isinstance(needs, list) or not all(isinstance(n, str) for n in needs):
             raise FormulaPackError(f"formula_step_needs_invalid:{sid}")
@@ -148,6 +162,30 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
     handlers = {s.get("handler") for s in steps if s.get("kind") == "control"}
     if not FACTORY_CONTROL_HANDLERS.issubset(handlers):
         raise FormulaPackError("formula_missing_mandatory_control_gates")
+    gate = {}
+    for handler in sorted(FACTORY_CONTROL_HANDLERS):
+        matches = [sid for sid, s in by_id.items() if s["kind"] == "control" and s.get("handler") == handler]
+        if len(matches) != 1:
+            raise FormulaPackError(f"formula_control_gate_count:{handler}")
+        gate[handler] = matches[0]
+    freeze = gate["freeze_feature_contract"]
+    checks = gate["run_protected_checks"]
+    publish = gate["publish_frozen_branch"]
+
+    # Transitive ancestors, filled wave by wave so every dependency is already resolved.
+    ancestors = {}
+    for wave in stages:
+        for sid in wave:
+            ancestors[sid] = set()
+            for dep in by_id[sid].get("needs", []):
+                ancestors[sid] |= {dep} | ancestors[dep]
+
+    if by_id[freeze].get("needs") or any(freeze not in ancestors[sid] for sid in by_id if sid != freeze):
+        raise FormulaPackError("formula_freeze_not_root")
+    for sid in sorted(by_id):
+        step = by_id[sid]
+        if step["kind"] == "work" and step.get("read_only") is not True and sid not in ancestors[checks]:
+            raise FormulaPackError(f"formula_write_after_protected_checks:{sid}")
 
     reviewers = [
         s["id"]
@@ -158,9 +196,14 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
     ]
     if len(reviewers) < 2:
         raise FormulaPackError("formula_requires_two_read_only_reviewers")
+    for sid in reviewers:
+        if checks not in ancestors[sid]:
+            raise FormulaPackError(f"formula_review_before_protected_checks:{sid}")
 
-    publish_steps = [s for s in steps if s.get("handler") == "publish_frozen_branch"]
-    if not publish_steps or not set(reviewers).issubset(set(publish_steps[0].get("needs", []))):
+    for sid in sorted(by_id):
+        if sid != publish and sid not in ancestors[publish]:
+            raise FormulaPackError(f"formula_publish_not_final:{sid}")
+    if not set(reviewers).issubset(set(by_id[publish].get("needs", []))):
         raise FormulaPackError("formula_publish_must_depend_on_both_reviewers")
 
     return {
@@ -168,7 +211,7 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
         "id": fid,
         "version": version,
         "path": rel_path,
-        "policy": dict(doc.get("policy") or {}),
+        "policy": dict(policy),
         "stages": stages,
         "steps": steps,
         "formula_sha256": hashlib.sha256(raw).hexdigest(),
@@ -183,7 +226,8 @@ def load_product_pack(factory_root, pack_id="product-web-postgres"):
     raw = _read_confined_bytes(root, ["packs", pack_id, "pack.toml"], f"pack:{pack_id}")
     try:
         doc = tomllib.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+    # ValueError covers TOMLDecodeError, UnicodeDecodeError and the int_max_str_digits (4300) limit.
+    except (ValueError, RecursionError):
         raise FormulaPackError(f"pack:{pack_id}:invalid_toml") from None
 
     if doc.get("schema") != PACK_SCHEMA:
@@ -207,7 +251,8 @@ def load_product_pack(factory_root, pack_id="product-web-postgres"):
     publisher = roles.get("publisher")
     if not isinstance(author, dict) or author.get("can_push_main") is not False or author.get("can_merge") is not False or author.get("can_modify_packs") is not False:
         raise FormulaPackError("pack_author_boundary_weakened")
-    if not isinstance(reviewer, dict) or reviewer.get("read_only") is not True or reviewer.get("distinct_families", 0) < 2:
+    families = reviewer.get("distinct_families") if isinstance(reviewer, dict) else None
+    if not isinstance(reviewer, dict) or reviewer.get("read_only") is not True or not (type(families) is int and families >= 2):
         raise FormulaPackError("pack_reviewer_boundary_weakened")
     if not isinstance(publisher, dict) or publisher.get("requires_frozen_digest") is not True or publisher.get("can_merge") is not False:
         raise FormulaPackError("pack_publisher_boundary_weakened")

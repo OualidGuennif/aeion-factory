@@ -329,7 +329,11 @@ Python stdlib (`demo/factory/formula.py`, `O_NOFOLLOW` component walk, 64 KiB ca
 - `demo/factory/formulas/feature-delivery.toml` (`aeion-formula/v1`) declares the feature DAG
   (`admit_freeze` → `prepare_acceptance` → `author_build` → `protected_checks` → parallel
   `reviewer_a` / `reviewer_b` → `publish_pr`) and enforces two read-only reviewers plus mandatory
-  control gates fail-closed.
+  control gates fail-closed. The compiler enforces gate order by reachability: exactly one step per
+  gate handler, a single freeze root, every writable step before the protected checks, reviewers
+  after them, and a single publish step as the sink that directly needs every reviewer.
+  Ill-typed values and over-deep TOML are refused as `FormulaPackError`; the pack's reviewer
+  `distinct_families` must be an integer of at least 2.
 - `demo/factory/packs/product-web-postgres/pack.toml` (`aeion-pack/v1`) bundles the vertical's
   transitions (`foundation`, `harness`, `postgres`, `react`), role boundaries and formula reference
   into a deterministic `pack_sha256`.

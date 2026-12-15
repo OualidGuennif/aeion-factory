@@ -81,31 +81,97 @@ class FactoryPacksTests(unittest.TestCase):
             with self.assertRaisesRegex(FormulaPackError, "formula_requires_two_read_only_reviewers"):
                 load_product_pack(root, "product-web-postgres")
 
+    def _mutate(self, text, edits):
+        for old, new in edits:
+            mutated = text.replace(old, new)
+            self.assertNotEqual(mutated, text, old)
+            text = mutated
+        return text
+
+    def test_formula_gate_order_is_enforced_by_reachability(self):
+        before_publish = '[[steps]]\nid = "publish_pr"'
+        reviewer_needs = 'needs = ["protected_checks"]\ntarget = "reviewer:'
+
+        def insert(block):
+            return (before_publish, block + "\n" + before_publish)
+
+        cases = {
+            "checks_after_publish_reviewers_skip_checks": ([
+                ('needs = ["author_build"]\nhandler = "run_protected_checks"',
+                 'needs = ["publish_pr"]\nhandler = "run_protected_checks"'),
+                (reviewer_needs, 'needs = ["author_build"]\ntarget = "reviewer:'),
+            ], "formula_review_before_protected_checks:reviewer_a"),
+            "extra_publish_without_needs": ([
+                insert('[[steps]]\nid = "publish_early"\nkind = "control"\nhandler = "publish_frozen_branch"\n'),
+            ], "formula_control_gate_count:publish_frozen_branch"),
+            "duplicate_freeze": ([
+                insert('[[steps]]\nid = "admit_again"\nkind = "control"\nneeds = ["admit_freeze"]\n'
+                       'handler = "freeze_feature_contract"\n'),
+            ], "formula_control_gate_count:freeze_feature_contract"),
+            "duplicate_protected_checks": ([
+                insert('[[steps]]\nid = "checks_again"\nkind = "control"\nneeds = ["protected_checks"]\n'
+                       'handler = "run_protected_checks"\n'),
+            ], "formula_control_gate_count:run_protected_checks"),
+            "writable_step_after_checks": ([
+                insert('[[steps]]\nid = "author_fixup"\nkind = "work"\nneeds = ["protected_checks"]\n'
+                       'target = "author"\nread_only = false\n'),
+                (reviewer_needs, 'needs = ["author_fixup"]\ntarget = "reviewer:'),
+            ], "formula_write_after_protected_checks:author_fixup"),
+            "reviewer_skips_checks": ([
+                ('needs = ["protected_checks"]\ntarget = "reviewer:secondary"',
+                 'needs = ["author_build"]\ntarget = "reviewer:secondary"'),
+            ], "formula_review_before_protected_checks:reviewer_b"),
+            "dangling_read_only_step": ([
+                insert('[[steps]]\nid = "lint_probe"\nkind = "work"\nneeds = ["protected_checks"]\n'
+                       'target = "observer"\nread_only = true\n'),
+            ], "formula_publish_not_final:lint_probe"),
+            "second_root_work_step": ([
+                insert('[[steps]]\nid = "scout"\nkind = "work"\ntarget = "author"\nread_only = false\n'),
+                ('needs = ["prepare_acceptance"]', 'needs = ["prepare_acceptance", "scout"]'),
+            ], "formula_freeze_not_root"),
+        }
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._copy_factory_subset(root)
+            ffile = root / "formulas/feature-delivery.toml"
+            orig_f = ffile.read_text(encoding="utf-8")
+            for name, (edits, code) in cases.items():
+                with self.subTest(name):
+                    ffile.write_text(self._mutate(orig_f, edits), encoding="utf-8")
+                    with self.assertRaisesRegex(FormulaPackError, f"^{code}$"):
+                        compile_formula(root)
+                    with self.assertRaisesRegex(FormulaPackError, f"^{code}$"):
+                        load_product_pack(root, "product-web-postgres")
+
+    def _contract_catalog(self, root):
+        froot = root / "factory"
+        froot.mkdir()
+        self._copy_factory_subset(froot)
+        specs = root / "features"
+        specs.mkdir()
+        arch = b"Approved architecture\n"
+        (root / "ARCHITECTURE.md").write_bytes(arch)
+        arch_sha = hashlib.sha256(arch).hexdigest()
+        (specs / "001.md").write_text("# 001\nSpec\n", encoding="utf-8")
+        raw = {
+            "schema_version": 2,
+            "count": 1,
+            "architecture": "v1",
+            "architecture_digest": arch_sha,
+            "features": [{
+                "id": "001", "file": "001.md", "title": "Init", "area": "foundation",
+                "size": "S", "parallel": False, "phase": "P0", "tier": 3,
+                "write_paths": ["demo/forum-app/"], "depends_on": [], "architecture_digest": arch_sha,
+            }],
+        }
+        cat = Catalog(raw)
+        cat.bind_contracts(specs, root / "ARCHITECTURE.md")
+        return cat, froot
+
     def test_catalog_contract_invalidates_when_pack_or_formula_changes(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            froot = root / "factory"
-            froot.mkdir()
-            self._copy_factory_subset(froot)
-            specs = root / "features"
-            specs.mkdir()
-            arch = b"Approved architecture\n"
-            (root / "ARCHITECTURE.md").write_bytes(arch)
-            arch_sha = hashlib.sha256(arch).hexdigest()
-            (specs / "001.md").write_text("# 001\nSpec\n", encoding="utf-8")
-            raw = {
-                "schema_version": 2,
-                "count": 1,
-                "architecture": "v1",
-                "architecture_digest": arch_sha,
-                "features": [{
-                    "id": "001", "file": "001.md", "title": "Init", "area": "foundation",
-                    "size": "S", "parallel": False, "phase": "P0", "tier": 3,
-                    "write_paths": ["demo/forum-app/"], "depends_on": [], "architecture_digest": arch_sha,
-                }],
-            }
-            cat = Catalog(raw)
-            cat.bind_contracts(specs, root / "ARCHITECTURE.md")
+            cat, froot = self._contract_catalog(root)
             before_pack_contract = cat.contracts["001"]
             cat.bind_pack(froot, "product-web-postgres")
             self.assertNotEqual(cat.contracts["001"], before_pack_contract)
@@ -115,6 +181,73 @@ class FactoryPacksTests(unittest.TestCase):
             ffile = froot / "formulas/feature-delivery.toml"
             ffile.write_text(ffile.read_text(encoding="utf-8") + "\n# mutated\n", encoding="utf-8")
             self.assertFalse(cat.contract_current("001"))
+
+    def test_ill_typed_formula_and_pack_values_fail_closed(self):
+        handler = 'handler = "publish_frozen_branch"'
+        reviewer_a_read_only = 'read_only = true\nmust_differ_from = ["author", "preparer"]\n'
+        deep = "deep = " + "[" * 5000 + "]" * 5000 + "\n"
+        huge_int = "big = 1" + "0" * 5000 + "\n"
+        formula_cases = {
+            "control_handler_list": ([(handler, "handler = []")], "formula_unknown_handler:\\[\\]"),
+            "control_handler_table": ([(handler, "handler = {}")], "formula_unknown_handler:\\{\\}"),
+            "control_handler_int": ([(handler, "handler = 1")], "formula_unknown_handler:1"),
+            "work_step_handler": ([('target = "reviewer:primary"', 'target = "reviewer:primary"\n' + handler)],
+                                  "formula_work_handler_forbidden:reviewer_a"),
+            "work_target_list": ([('target = "author"', "target = []")],
+                                 "formula_step_field_invalid:author_build:target"),
+            "read_only_string": ([(reviewer_a_read_only, reviewer_a_read_only.replace("true", '"true"'))],
+                                 "formula_step_field_invalid:reviewer_a:read_only"),
+            "read_only_int": ([(reviewer_a_read_only, reviewer_a_read_only.replace("true", "1"))],
+                              "formula_step_field_invalid:reviewer_a:read_only"),
+            "policy_string": ([("[policy]\n", 'policy = "x"\n\n[policy_extra]\n')], "formula_policy_invalid"),
+            "policy_int": ([("[policy]\n", "policy = 1\n\n[policy_extra]\n")], "formula_policy_invalid"),
+            "deep_array": ([('schema = "aeion-formula/v1"\n', 'schema = "aeion-formula/v1"\n' + deep)],
+                           "formula:formulas/feature-delivery.toml:invalid_toml"),
+            "huge_int": ([('schema = "aeion-formula/v1"\n', 'schema = "aeion-formula/v1"\n' + huge_int)],
+                         "formula:formulas/feature-delivery.toml:invalid_toml"),
+        }
+        pack_cases = {
+            f"distinct_families_{value}": ([("distinct_families = 2", f"distinct_families = {value}")],
+                                           "pack_reviewer_boundary_weakened")
+            for value in ('"2"', "nan", "inf", "2.5", "true", "1", "-3", "[]")
+        }
+        pack_cases["deep_array"] = ([('schema = "aeion-pack/v1"\n', 'schema = "aeion-pack/v1"\n' + deep)],
+                                    "pack:product-web-postgres:invalid_toml")
+        pack_cases["huge_int"] = ([('schema = "aeion-pack/v1"\n', 'schema = "aeion-pack/v1"\n' + huge_int)],
+                                  "pack:product-web-postgres:invalid_toml")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._copy_factory_subset(root)
+            ffile = root / "formulas/feature-delivery.toml"
+            pfile = root / "packs/product-web-postgres/pack.toml"
+            orig = {ffile: ffile.read_text(encoding="utf-8"), pfile: pfile.read_text(encoding="utf-8")}
+            for target, cases in ((ffile, formula_cases), (pfile, pack_cases)):
+                for name, (edits, code) in cases.items():
+                    with self.subTest(file=target.name, case=name):
+                        for path, text in orig.items():
+                            path.write_text(self._mutate(text, edits) if path == target else text, encoding="utf-8")
+                        with self.assertRaisesRegex(FormulaPackError, f"^{code}$"):
+                            load_product_pack(root, "product-web-postgres")
+
+    def test_catalog_refuses_ill_typed_formula_and_pack_without_raising(self):
+        with tempfile.TemporaryDirectory() as td:
+            cat, froot = self._contract_catalog(Path(td))
+            cat.bind_pack(froot, "product-web-postgres")
+            self.assertTrue(cat.contract_current("001"))
+
+            ffile = froot / "formulas/feature-delivery.toml"
+            orig_f = ffile.read_text(encoding="utf-8")
+            ffile.write_text(self._mutate(orig_f, [('handler = "publish_frozen_branch"', "handler = []")]), encoding="utf-8")
+            self.assertFalse(cat.contract_current("001"))
+
+            ffile.write_text(orig_f, encoding="utf-8")
+            pfile = froot / "packs/product-web-postgres/pack.toml"
+            pfile.write_text(
+                self._mutate(pfile.read_text(encoding="utf-8"), [("distinct_families = 2", 'distinct_families = "2"')]),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ManifestError, "^contract_pack_invalid:pack_reviewer_boundary_weakened$"):
+                cat.bind_pack(froot, "product-web-postgres")
 
     def test_candidate_workers_and_manifests_cannot_write_packs_or_formulas(self):
         # 1. Manifest refuses write_paths touching demo/factory/packs/ or demo/factory/formulas/.

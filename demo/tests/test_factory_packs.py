@@ -186,6 +186,7 @@ class FactoryPacksTests(unittest.TestCase):
         handler = 'handler = "publish_frozen_branch"'
         reviewer_a_read_only = 'read_only = true\nmust_differ_from = ["author", "preparer"]\n'
         deep = "deep = " + "[" * 5000 + "]" * 5000 + "\n"
+        huge_int = "big = 1" + "0" * 5000 + "\n"
         formula_cases = {
             "control_handler_list": ([(handler, "handler = []")], "formula_unknown_handler:\\[\\]"),
             "control_handler_table": ([(handler, "handler = {}")], "formula_unknown_handler:\\{\\}"),
@@ -202,6 +203,8 @@ class FactoryPacksTests(unittest.TestCase):
             "policy_int": ([("[policy]\n", "policy = 1\n\n[policy_extra]\n")], "formula_policy_invalid"),
             "deep_array": ([('schema = "aeion-formula/v1"\n', 'schema = "aeion-formula/v1"\n' + deep)],
                            "formula:formulas/feature-delivery.toml:invalid_toml"),
+            "huge_int": ([('schema = "aeion-formula/v1"\n', 'schema = "aeion-formula/v1"\n' + huge_int)],
+                         "formula:formulas/feature-delivery.toml:invalid_toml"),
         }
         pack_cases = {
             f"distinct_families_{value}": ([("distinct_families = 2", f"distinct_families = {value}")],
@@ -210,6 +213,8 @@ class FactoryPacksTests(unittest.TestCase):
         }
         pack_cases["deep_array"] = ([('schema = "aeion-pack/v1"\n', 'schema = "aeion-pack/v1"\n' + deep)],
                                     "pack:product-web-postgres:invalid_toml")
+        pack_cases["huge_int"] = ([('schema = "aeion-pack/v1"\n', 'schema = "aeion-pack/v1"\n' + huge_int)],
+                                  "pack:product-web-postgres:invalid_toml")
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self._copy_factory_subset(root)

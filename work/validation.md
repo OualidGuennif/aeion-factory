@@ -16,6 +16,10 @@
   mutation asserts the text changed. Mutation check: presence-only gates with `publish_steps[0]`
   fail 8/8 order cases; dropping the `type(v) is int` guard fails 6; dropping `RecursionError`
   fails both deep-array cases. Restored: 7 tests OK.
+- Independent check of `1d86a20`: an integer over 4300 digits (`int_max_str_digits`) made
+  `tomllib.loads` raise a plain ValueError through both loaders. The parse now catches
+  `(ValueError, RecursionError)` and returns `invalid_toml`; the new `huge_int` formula and
+  pack cases error under the old tuple (mutation-checked) and pass now.
 
 ## Checker image GHCR re-pin, install pull — 2026-12-14
 

@@ -3,7 +3,7 @@
 ## Unreleased
 
 - `demo/factory/formula.py` enforces formula gate order by DAG reachability and refuses ill-typed
-  formula/pack values and over-deep TOML as `FormulaPackError` (review follow-up to #77).
+  formula/pack values, over-deep TOML and oversized integers as `FormulaPackError` (review follow-up to #77).
 - `demo/install.py` pulls the pinned checker image by digest (`CHECKER_IMAGE`) during trusted
   provisioning, requires Docker and refuses a mutable reference; execution still never pulls.
 - Automate multi-arch (`amd64`/`arm64`) Factory checker image builds, live qualification

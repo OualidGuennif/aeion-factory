@@ -86,7 +86,8 @@ def compile_formula(factory_root, rel_path="formulas/feature-delivery.toml"):
     raw = _read_confined_bytes(Path(factory_root), parts, f"formula:{rel_path}")
     try:
         doc = tomllib.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError):
+    # ValueError covers TOMLDecodeError, UnicodeDecodeError and the int_max_str_digits (4300) limit.
+    except (ValueError, RecursionError):
         raise FormulaPackError(f"formula:{rel_path}:invalid_toml") from None
 
     if doc.get("schema") != FORMULA_SCHEMA:
@@ -225,7 +226,8 @@ def load_product_pack(factory_root, pack_id="product-web-postgres"):
     raw = _read_confined_bytes(root, ["packs", pack_id, "pack.toml"], f"pack:{pack_id}")
     try:
         doc = tomllib.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError):
+    # ValueError covers TOMLDecodeError, UnicodeDecodeError and the int_max_str_digits (4300) limit.
+    except (ValueError, RecursionError):
         raise FormulaPackError(f"pack:{pack_id}:invalid_toml") from None
 
     if doc.get("schema") != PACK_SCHEMA:

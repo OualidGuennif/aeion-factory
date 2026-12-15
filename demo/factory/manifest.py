@@ -10,6 +10,8 @@ import os
 import stat
 from pathlib import Path
 
+from .formula import FormulaPackError, PROTECTED_PACK_PREFIXES, load_product_pack
+
 SUPPORTED_SCHEMA = 2
 PHASES = ("P0", "P1", "P2", "P3", "P4", "P5")
 _REQUIRED = ("id", "title", "area", "size", "parallel", "phase", "tier", "write_paths", "depends_on", "file")
@@ -34,13 +36,20 @@ class Catalog:
         self.digest = self._digest()
         self.spec_dir = None
         self.architecture_path = None
+        self.pack_root = None
+        self.pack_id = None
+        self.pack_digest = None
+        self.formula_digest = None
         self.contracts = {fid: self._contract(feature) for fid, feature in self.by_id.items()}
 
     @staticmethod
-    def _contract(feature, spec=None, architecture=None):
+    def _contract(feature, spec=None, architecture=None, pack_digest=None, formula_digest=None):
         # Sequence is a display order, not a change to an individual feature contract.
         identity = {'feature': {k: v for k, v in feature.items() if k != 'sequence'},
                     'spec_digest': spec, 'architecture_digest': architecture}
+        if pack_digest is not None or formula_digest is not None:
+            identity['pack_digest'] = pack_digest
+            identity['formula_digest'] = formula_digest
         return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
     @staticmethod
@@ -66,10 +75,33 @@ class Catalog:
             raise ManifestError('contract_architecture_changed')
         self.contracts = {fid: self._current_contract(fid, architecture) for fid in self.by_id}
 
+    def bind_pack(self, factory_root, pack_id='product-web-postgres'):
+        """Bind a declarative product pack and its compiled formula into feature contracts."""
+        try:
+            loaded = load_product_pack(factory_root, pack_id)
+        except FormulaPackError as exc:
+            raise ManifestError(f'contract_pack_invalid:{exc}') from None
+        self.pack_root = Path(factory_root)
+        self.pack_id = pack_id
+        self.pack_digest = loaded['pack_sha256']
+        self.formula_digest = loaded['formula_sha256']
+        architecture = self._file_digest(self.architecture_path) if self.architecture_path is not None else None
+        self.contracts = {fid: self._current_contract(fid, architecture) for fid in self.by_id}
+
+    def _current_pack_digests(self):
+        if self.pack_root is None:
+            return None, None
+        try:
+            loaded = load_product_pack(self.pack_root, self.pack_id)
+        except FormulaPackError as exc:
+            raise ManifestError(f'contract_pack_invalid:{exc}') from None
+        return loaded['pack_sha256'], loaded['formula_sha256']
+
     def _current_contract(self, fid, architecture=None):
         feature = self.by_id[fid]
+        pack_digest, formula_digest = self._current_pack_digests()
         if self.spec_dir is None:
-            return self._contract(feature)
+            return self._contract(feature, pack_digest=pack_digest, formula_digest=formula_digest)
         name = feature['file']
         if (not isinstance(name, str) or Path(name).name != name or '\\' in name
                 or not name.endswith('.md')):
@@ -78,7 +110,13 @@ class Catalog:
             architecture = self._file_digest(self.architecture_path)
         if feature.get('architecture_digest') != architecture:
             raise ManifestError('contract_architecture_changed')
-        return self._contract(feature, self._file_digest(self.spec_dir / name), architecture)
+        return self._contract(
+            feature,
+            self._file_digest(self.spec_dir / name),
+            architecture,
+            pack_digest=pack_digest,
+            formula_digest=formula_digest,
+        )
 
     def contract_current(self, fid):
         try:
@@ -92,7 +130,14 @@ class Catalog:
 
     def matches_inputs(self, fid, spec_digest, architecture_digest):
         """Check the bytes actually read, even if an editor changed/restored a file in between."""
-        return self.spec_dir is None or self._contract(self.by_id[fid],spec_digest,architecture_digest) == self.contracts[fid]
+        pack_digest, formula_digest = self._current_pack_digests()
+        return self.spec_dir is None or self._contract(
+            self.by_id[fid],
+            spec_digest,
+            architecture_digest,
+            pack_digest=pack_digest,
+            formula_digest=formula_digest,
+        ) == self.contracts[fid]
 
     def _digest(self):
         # Stable over the semantic feature list: ids are the canonical order, so a
@@ -174,6 +219,9 @@ def _valid_scope(path):
     if not isinstance(path, str) or not path:
         return False
     if path.startswith("/") or "\\" in path or path.startswith("..") or "/../" in path:
+        return False
+    norm = path.rstrip("/") + "/"
+    if any(norm.startswith(prefix) or prefix.startswith(norm) for prefix in PROTECTED_PACK_PREFIXES):
         return False
     return True
 

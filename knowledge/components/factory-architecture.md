@@ -25,6 +25,14 @@ sources:
     title: "Credential-separated protected publication"
   - resource: ../../demo/factory/review_context.py
     title: "Operator-only old-envelope reassessment"
+  - resource: ../../demo/factory/formula.py
+    title: "Fail-closed declarative formula compiler and product pack loader"
+  - resource: ../../demo/factory/formulas/feature-delivery.toml
+    title: "Canonical feature-delivery DAG formula (aeion-formula/v1)"
+  - resource: ../../demo/factory/packs/product-web-postgres/pack.toml
+    title: "Product vertical pack manifest (aeion-pack/v1)"
+  - resource: ../../demo/factory/manifest.py
+    title: "Feature catalog and contract binding (spec, architecture, pack, formula)"
 ---
 
 # Æion Factory architecture
@@ -312,3 +320,22 @@ skill-creator eval viewer and the instinct import), then three reviewed comment-
 annotations from `tools/skills/annotations.json`, each bound to an exact original file hash. Source
 changes require renewed review. Original/materialized hashes are both retained;
 search and checking remain offline and no source execution or broad scan exemption is added.
+
+## Declarative product packs and formulas
+
+Product delivery structure is captured as versioned, local-only TOML contracts loaded via pure
+Python stdlib (`demo/factory/formula.py`, `O_NOFOLLOW` component walk, 64 KiB cap):
+
+- `demo/factory/formulas/feature-delivery.toml` (`aeion-formula/v1`) declares the feature DAG
+  (`admit_freeze` → `prepare_acceptance` → `author_build` → `protected_checks` → parallel
+  `reviewer_a` / `reviewer_b` → `publish_pr`) and enforces two read-only reviewers plus mandatory
+  control gates fail-closed.
+- `demo/factory/packs/product-web-postgres/pack.toml` (`aeion-pack/v1`) bundles the vertical's
+  transitions (`foundation`, `harness`, `postgres`, `react`), role boundaries and formula reference
+  into a deterministic `pack_sha256`.
+- `Catalog.bind_pack()` in `demo/factory/manifest.py` binds `pack_sha256` and `formula_sha256` into
+  feature contracts so any mutation to a pack, formula or transition identity invalidates
+  `contract_current()`.
+- `demo/factory/manifest.py`, `demo/factory/agent_files.py` and `demo/factory/artifact.py` refuse
+  any candidate write scope or artifact path targeting `demo/factory/packs/` or
+  `demo/factory/formulas/`.

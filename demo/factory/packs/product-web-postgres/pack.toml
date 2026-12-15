@@ -1,0 +1,38 @@
+schema = "aeion-pack/v1"
+id = "product-web-postgres"
+version = "1.0.0"
+description = "Product factory vertical pack for Quarkus + PostgreSQL + React web applications"
+
+[formulas]
+delivery = "formulas/feature-delivery.toml"
+
+[product]
+transitions = ["foundation", "harness", "postgres", "react"]
+prompts_module = "prompts.py"
+checker_image_ref = "product_checks.py:CHECKER_IMAGE"
+
+[roles.preparer]
+independent_contract = true
+can_push_main = false
+can_merge = false
+
+[roles.author]
+read_only = false
+can_push_main = false
+can_merge = false
+can_modify_packs = false
+
+[roles.reviewer]
+read_only = true
+distinct_families = 2
+must_differ_from = ["author", "preparer"]
+
+[roles.publisher]
+requires_frozen_digest = true
+can_merge = false
+
+[protected_paths]
+forbid_candidate_writes = [
+  "demo/factory/packs/",
+  "demo/factory/formulas/",
+]

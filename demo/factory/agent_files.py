@@ -9,6 +9,7 @@ MAX_FILES = 32
 MAX_FILE_BYTES = 100_000
 MAX_TOTAL_BYTES = 250_000
 GIT_CONTROL_NAMES = {'.git', '.gitignore', '.gitattributes', '.gitmodules'}
+FACTORY_PROTECTED_PREFIXES = ('demo/factory/packs/', 'demo/factory/formulas/')
 GRADER_PATTERNS = re.compile(
     r'\b(?:'
     r'org\.junit\.jupiter\.api\.extension|'
@@ -76,6 +77,8 @@ def parse_files(answer, scopes, repo=None):
         normalized = str(PurePosixPath(path))
         if normalized.startswith("../") or normalized == ".." or normalized.startswith("./"):
             raise BuilderError("builder_path_escape")
+        if any(normalized == pref.rstrip("/") or normalized.startswith(pref) for pref in FACTORY_PROTECTED_PREFIXES):
+            raise BuilderError("builder_path_forbidden")
         matched = None
         for scope in scopes:
             if (normalized == scope.rstrip("/")

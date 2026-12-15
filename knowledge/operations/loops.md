@@ -16,6 +16,8 @@ sources:
     title: "orchestrator.sh, which runs one job headless"
   - resource: ../../loops/decisions-api/client.sh
     title: "the Decisions API client, off until enabled"
+  - resource: ../../.github/workflow-examples/pr-review.yml
+    title: "Optional PR review workflow example"
 ---
 
 # The loops

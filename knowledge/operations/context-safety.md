@@ -26,6 +26,10 @@ sources:
   - id: adapters
     resource: ../../tools/agents/hook.py
     title: "Codex, OpenCode and Pi usage readers"
+  - resource: ../../.claude/hooks/handovers.py
+    title: "Per-session handover and checkpoint digest helpers"
+  - resource: ../../tools/agents/tests/leak-guard.mjs
+    title: "JavaScript adapter secret leak regression helper"
   - id: launcher
     resource: ../../tools/context/run
     title: "Managed launch and unsupported strict refusal"

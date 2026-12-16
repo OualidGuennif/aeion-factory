@@ -13,7 +13,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from .agent_files import grader_tampered, GIT_CONTROL_NAMES
+from .agent_files import FACTORY_PROTECTED_PREFIXES, grader_tampered, GIT_CONTROL_NAMES
 from .review import content_digest
 
 MAX_CONTENT_BYTES = 512 * 1024
@@ -64,6 +64,8 @@ def _path_problem(path, repo, write_scopes):
     parts = Path(path).parts
     if any(part.lower() in GIT_CONTROL_NAMES for part in parts) or path.startswith(".git"):
         return "git_metadata"
+    if any(path == pref.rstrip("/") or path.startswith(pref) for pref in FACTORY_PROTECTED_PREFIXES):
+        return "protected_factory_pack"
     if not _in_scope(path, write_scopes):
         return "out_of_scope"
     full = Path(repo) / path

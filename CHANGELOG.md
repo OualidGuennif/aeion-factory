@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Ignore and untrack the local `tools/evals/results.jsonl` and keep only `.factory/settings.json`
+  and `.factory/README.md` tracked, per Æion Template v4.7.0 `.gitignore`.
+- `demo/factory/formula.py` enforces formula gate order by DAG reachability and refuses ill-typed
+  formula/pack values, over-deep TOML and oversized integers as `FormulaPackError` (review follow-up to #77).
 - Bump the Factory checker browser toolchain to Playwright 1.66.0 (npm pin and matching
   digest-pinned base image, test-enforced) and refuse a Chromium below 159.0.8154.58 in
   `qualify_chromium.py` (fail closed).

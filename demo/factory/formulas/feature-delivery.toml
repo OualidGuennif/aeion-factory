@@ -1,0 +1,68 @@
+schema = "aeion-formula/v1"
+id = "feature-delivery"
+version = "1.0.0"
+description = "Canonical product feature delivery DAG for aeion-factory (freeze, prepare, build, protected checks, dual-family review, frozen publish)"
+
+[policy]
+tier = "CRITICAL"
+distinct_reviewer_families = 2
+require_frozen_publish_digest = true
+forbid_candidate_pack_writes = true
+
+[vars]
+feature_id = { required = true }
+base_sha = { required = true }
+
+[[steps]]
+id = "admit_freeze"
+kind = "control"
+handler = "freeze_feature_contract"
+description = "Admit feature, bind spec/architecture/pack/formula digests, and freeze write scopes"
+
+[[steps]]
+id = "prepare_acceptance"
+kind = "work"
+needs = ["admit_freeze"]
+target = "preparer"
+read_only = false
+description = "Generate independent black-box executable acceptance contract with negative control"
+
+[[steps]]
+id = "author_build"
+kind = "work"
+needs = ["prepare_acceptance"]
+target = "author"
+read_only = false
+description = "Implement feature strictly inside declared write_scopes on isolated build branch"
+
+[[steps]]
+id = "protected_checks"
+kind = "control"
+needs = ["author_build"]
+handler = "run_protected_checks"
+description = "Run external protected build/test/transition checks outside candidate control"
+
+[[steps]]
+id = "reviewer_a"
+kind = "work"
+needs = ["protected_checks"]
+target = "reviewer:primary"
+read_only = true
+must_differ_from = ["author", "preparer"]
+description = "Independent first-family review of frozen review envelope v2"
+
+[[steps]]
+id = "reviewer_b"
+kind = "work"
+needs = ["protected_checks"]
+target = "reviewer:secondary"
+read_only = true
+must_differ_from = ["author", "preparer", "reviewer_a"]
+description = "Independent second-family review in parallel with reviewer_a"
+
+[[steps]]
+id = "publish_pr"
+kind = "control"
+needs = ["reviewer_a", "reviewer_b"]
+handler = "publish_frozen_branch"
+description = "Credential-separated publisher verifies frozen digest and opens product PR"

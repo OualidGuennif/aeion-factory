@@ -348,7 +348,8 @@ correction still carries the failed check name and the reviewer lines from the b
 continues. It also names the candidate paths that differ from the pinned base, tells the author to revert any
 changed code file whose current or base Spec/Docs-Checked header names a knowledge document outside
 the write scopes (and refuses that candidate as `knowledge_doc_outside_scope`), and names any
-in-scope Spec doc absent from that change. The sandbox has no git history. A protected
+in-scope Spec doc absent from that change. `agent_files.py` and `artifact.py` also unconditionally
+refuse candidate writes targeting `demo/factory/packs/` or `demo/factory/formulas/`. The sandbox has no git history. A protected
 check that cannot run returns its reason token. When those resumes run out, the next attempt keeps that CI result. A missing,
 linked or altered contract is prepared again. Features 002 and 014 are prepared again, because
 their dependency seeds are not in that contract. GitHub TLS

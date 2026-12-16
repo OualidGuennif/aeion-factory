@@ -18,6 +18,8 @@ sources:
     title: "guard-path.py, which names this doc as its spec"
   - resource: ../../.claude/hooks/prompt-defense.py
     title: "prompt-defense.py, which names this doc as its spec"
+  - resource: ../../.claude/hooks/loop_rules.py
+    title: "loop_rules.py, outer-loop read-only guard rules"
   - resource: ../../.gitleaksignore
     title: ".gitleaksignore, which names this doc as its spec"
 ---

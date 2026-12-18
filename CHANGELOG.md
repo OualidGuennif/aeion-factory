@@ -5,7 +5,10 @@
 - The vendored `guard-path.py` refuses `tools/evals/results.jsonl` by name to the jobs that read outside text
   and publish, and a Grep of a folder holding it while git does not ignore it, so the F39 protection no
   longer depends on the `.gitignore` entry (same change as the Æion Template fix; a later template update
-  merges cleanly).
+  merges cleanly). Their Grep is also refused when its glob could reach an ignored or local-state entry
+  (ripgrep's `--glob` wins over `.gitignore`) or the folder is under an `.ignore`/`.rgignore`, and these
+  refusals are case folded (`Tools/Evals` on APFS); outside git, a Grep glob such as `.[!E]nv` no longer
+  slips past the secret check.
 - Ignore and untrack the local `tools/evals/results.jsonl` and keep only `.factory/settings.json`
   and `.factory/README.md` tracked, per Æion Template v4.7.0 `.gitignore`.
 - `demo/factory/formula.py` enforces formula gate order by DAG reachability and refuses ill-typed

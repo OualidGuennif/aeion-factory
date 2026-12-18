@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The vendored `guard-path.py` refuses `tools/evals/results.jsonl` by name to the jobs that read outside text
+  and publish, and a Grep of a folder holding it while git does not ignore it, so the F39 protection no
+  longer depends on the `.gitignore` entry (same change as the Æion Template fix; a later template update
+  merges cleanly).
 - Ignore and untrack the local `tools/evals/results.jsonl` and keep only `.factory/settings.json`
   and `.factory/README.md` tracked, per Æion Template v4.7.0 `.gitignore`.
 - `demo/factory/formula.py` enforces formula gate order by DAG reachability and refuses ill-typed

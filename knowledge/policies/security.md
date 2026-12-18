@@ -65,10 +65,12 @@ Requirements for a change, not claims about what production already satisfies.
   `rg --pre`; anything else (`awk`, `sort`, `env`, `watch`, `sh -c`) fails closed. Every glob is
   also judged by the files it expands to from the command's directory and each literal directory
   a `cd` or `pushd` moves to. The Grep tool's `glob` filter is refused when it names a secret the
-  same way (a negated `!.env` names nothing). Outside a git work tree the Grep tool honours no
+  same way (a negated `!.env` names nothing); its braces are read as bash and as ripgrep read them,
+  so `{.env}` and `{}.env` are alternations too. Outside a git work tree the Grep tool honours no
   `.gitignore`, so a Grep over a folder (its `path`, or the working folder when it names none) is
   refused when a file it would read is a secret, or when the folder holds more than 10,000 entries
-  to check. The ordinary-name list is a heuristic: an odd glob such as `*2` matches only a
+  to check. Its glob is matched case-sensitively, as ripgrep does, and also case folded, so `.[!E]nv`
+  still reaches `.env`. The ordinary-name list is a heuristic: an odd glob such as `*2` matches only a
   certificate name and is refused.
   A search pattern is text: the pattern of a bare `grep`, `egrep`, `fgrep`, `rg` or `git grep` (its
   first operand, or each `-e` value) may name a secret when the shell passes it as typed (no glob,

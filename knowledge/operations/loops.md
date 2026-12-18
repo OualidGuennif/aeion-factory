@@ -18,6 +18,8 @@ sources:
     title: "the Decisions API client, off until enabled"
   - resource: ../../.github/workflow-examples/pr-review.yml
     title: "Optional PR review workflow example"
+  - resource: ../../.github/workflows/outer-loop.yml
+    title: "Outer loop on GitHub's schedule, main only"
 ---
 
 # The loops
@@ -42,7 +44,8 @@ checkpoint profile applies. Strict pre-request 390k admission remains unqualifie
 
 Schedulers: `loops/schedules/crontab.example`, the launchd plist, or
 `.github/workflows/outer-loop.yml` (off until the repository variable `OUTER_LOOP_ENABLED` is
-`true`). Issues follow `loops/issue-protocol.md`. The Decisions API client
+`true`; its job runs only on `refs/heads/main`, so a dispatch on another branch cannot supply its
+own prompts or hooks). Issues follow `loops/issue-protocol.md`. The Decisions API client
 (`loops/decisions-api/client.sh`) refuses to run until `DECISION_API_ENABLED=true`.
 
 ## Bounds and read-only jobs

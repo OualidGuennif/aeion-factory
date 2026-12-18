@@ -79,6 +79,8 @@ sources:
     title: "Preparer"
   - resource: ../../demo/flue/src/tools/submit-preparation.ts
     title: "Submit preparation"
+  - resource: ../../.github/workflows/checker-image.yml
+    title: "Checker image build, read-only re-pin qualification and pin PR"
 ---
 
 # Flue factory execution
@@ -407,7 +409,12 @@ the checker image in GitHub Actions, runs `qualify_product_web.py --require-lock
 `qualify_chromium.py` against the freshly built candidate before publishing, pushes the
 multi-arch (`linux/amd64`, `linux/arm64`) image to `ghcr.io/oualidguennif/aeion-factory-checker`,
 and opens a PR to re-pin the single digest constant `CHECKER_IMAGE` in `product_checks.py`
-(reused directly by `qualify_chromium.py`). Local qualification still runs `qualify_product_web.py`
+(reused directly by `qualify_chromium.py`). Every job runs only on `refs/heads/main`, a manual
+dispatch included. The re-pin is two jobs: `qualify-pin` holds a read-only token, applies the
+validated digest and runs the unit tests, `knowledge-check`, `repo-health` and `doc-links`;
+`open-pin-pr` holds the write token, runs no repository code, re-applies the same inline pin step
+(digest, owner and hex checks, one-file allowlist), and exposes the token only to its final push
+and PR step ([main-only rule](../operations/build-and-test.md)). Local qualification still runs `qualify_product_web.py`
 (which records `checker_image_lock_matches_commit` without blocking admission) and the Factory
 qualification; the lock is a protocol file, so execution stays blocked until then.
 

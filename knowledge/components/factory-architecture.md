@@ -169,7 +169,7 @@ diagrams; Legacy Archify and Graphify tools were removed in Æion Template 4.0.3
 | Handover | Recovery facts for the current session | Ignored `work/handovers/<session>.md`, created atomically only when closure needs it |
 | Knowledge/link/health checkers | Frontmatter, caps, traceability and diff coverage | Exit code + bounded diagnostics; no provider |
 | Optional loops | Select prompt/model/tools and run a managed headless task | Off unless enabled; outer loop reads production only through its configured read path; `AEION_LOOP` keeps file tools in the project, writing jobs get named git subcommands only, inner needs a maintainer-written issue |
-| GitHub workflows | PR checks and post-main checks; artifact retention | Read-only checkout/job permissions; no generated-source push |
+| GitHub workflows | PR checks and post-main checks; artifact retention | Read-only checkout/job permissions; a dispatchable job with a write token runs only on `main`, and the checker re-pin write job runs no repository code; no push to `main` |
 | Native language servers | Editor diagnostics for their registered language | Local processes; explicit plugin enablement |
 | Product verification boundary | Isolated compile/test/acceptance running outside candidate control with disposable PostgreSQL and external Node/browser verifiers | `demo/factory/product_checks.py`; passes explicit instructions for feature contracts, Quarkus test lifecycle hooks and database role safety |
 

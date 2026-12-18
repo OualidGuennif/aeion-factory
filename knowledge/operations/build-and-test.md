@@ -36,11 +36,20 @@ sources:
     title: "orphans, which names this doc as its spec"
   - resource: ../../tools/knowledge/stale
     title: "stale, which names this doc as its spec"
+  - resource: ../../demo/tests/test_workflow_ref_guard.py
+    title: "Main-only rule for workflow jobs with a write token"
 ---
 
 # Build and test
 
 CI action revisions are pinned to upstream commit SHAs; review upstream changes before updating them.
+
+A `workflow_dispatch` run executes the workflow and the code of the dispatched ref. In a workflow
+with that trigger, every job that can hold a write-scoped token (a `write` permission, `write-all`,
+or no `permissions` at workflow or job level) carries a job-level `if:` requiring
+`github.ref == 'refs/heads/main'`; `demo/tests/test_workflow_ref_guard.py` enforces this on every
+`.github/workflows/*.yml` in the demo unit suite CI already runs, and also checks that the
+checker-image write jobs drop the checkout token and that its PR job runs no repository code.
 
 | Layer | Gate | From |
 | --- | --- | --- |

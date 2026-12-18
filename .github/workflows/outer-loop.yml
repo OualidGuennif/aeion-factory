@@ -13,7 +13,7 @@ permissions:
   id-token: write  # claude-code-action's default GitHub App authentication uses OIDC
 jobs:
   outer:
-    if: vars.OUTER_LOOP_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && vars.OUTER_LOOP_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

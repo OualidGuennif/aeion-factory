@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `checker-image.yml` and `outer-loop.yml` run every job only on `refs/heads/main`, a manual dispatch
+  included. The checker re-pin is split into a read-only `qualify-pin` job (applies the validated
+  digest, runs the tests and doc gates) and an `open-pin-pr` write job that runs no repository code,
+  re-applies the same inline pin step and exposes its token only to the final push and PR step.
+  `demo/tests/test_workflow_ref_guard.py` fails any dispatchable workflow whose write-token job lacks
+  the main guard (AEI-66).
 - The vendored `guard-path.py` refuses `tools/evals/results.jsonl` by name to the jobs that read outside text
   and publish, and a Grep of a folder holding it while git does not ignore it, so the F39 protection no
   longer depends on the `.gitignore` entry (same change as the Æion Template fix; a later template update

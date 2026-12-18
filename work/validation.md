@@ -1,3 +1,20 @@
+## Workflow main-only guard and read-only re-pin qualification (AEI-66) — 2026-12-18
+
+- Base `fd3e975`. `checker-image.yml`: job-level `github.ref == 'refs/heads/main'` on
+  `build-qualify-push`, new read-only `qualify-pin` (`contents: read`, no token in any env) and the
+  write job `open-pin-pr` (no repository code; token only in the final push/PR step; hooks off for
+  commit and push). `outer-loop.yml`: the same guard ANDed with `OUTER_LOOP_ENABLED`.
+- Re-pin equality: the pre-fix inline Python edit and the new inline pin step, run on `fd3e975` with a
+  fake digest, produce byte-identical diffs; the pin step text is identical in both jobs. Bad digest,
+  other owner, stray file and bad lock id exit 1; an unchanged digest outputs `changed=false`.
+- `demo/tests/test_workflow_ref_guard.py`: 14 tests; the pre-fix `checker-image.yml` and
+  `outer-loop.yml` fail the check, the fixed files pass. Its stdlib reader matches PyYAML's parse of
+  the three workflows and the fixture (host verification only; not a repo dependency).
+- Local: `demo/tests` 989 tests OK (26 skipped); `tests` 33 OK; knowledge-check, doc-links,
+  repo-health PASS; template suites pass except `tools/git-hooks/tests/test_pre_push.py`, which fails
+  6/6 identically on `fd3e975` because of this host's global git push hook. actionlint not installed;
+  GitHub-side runs of the new jobs not yet observed.
+
 ## Template v4.7.0 CI fix: local eval records — 2026-12-15
 
 - PR #79 at `6977929`: CI `./tools/template-tests` failed with hook tests 1290 passed, 6 failed,

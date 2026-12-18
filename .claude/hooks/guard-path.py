@@ -342,9 +342,12 @@ if event.get("tool_name") == "Grep" and tool_input.get("glob") is not None:
     if not isinstance(tool_input["glob"], str):
         deny("the Grep glob must be a string")
     try:
-        # ripgrep, not bash, reads the glob: {x} and {} are alternations too.
-        variants = rg_glob_variants(tool_input["glob"])
+        # ripgrep, not bash, reads each piece the Grep tool passes as a --glob: {x} and {} are alternations too.
+        variants = list(dict.fromkeys(v for piece in sorted(grep_globs(tool_input["glob"]))
+                                      for v in rg_glob_variants(piece)))
     except ValueError:
+        variants = None
+    if variants is None or len(variants) > GLOB_CHECK_LIMIT:
         deny("the Grep glob could not be verified; name the files explicitly")
     names = [PurePosixPath(p).name for p in variants]
     # A negated glob (!.env) leaves a file out, so it names nothing that is read.

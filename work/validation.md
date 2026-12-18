@@ -49,6 +49,28 @@
   `(ValueError, RecursionError)` and returns `invalid_toml`; the new `huge_int` formula and
   pack cases error under the old tuple (mutation-checked) and pass now.
 
+## Checker browser toolchain Playwright 1.66.0 and Chromium floor (AEI-28) — 2026-12-14
+
+- npm `playwright` 1.64.1 -> 1.66.0 (exact) in `checker-tools` and `transitions/react`;
+  `npm install --package-lock-only --ignore-scripts`. Lock-diff script: in both locks only the root
+  `playwright` dependency, `node_modules/playwright` and `node_modules/playwright-core` changed
+  (none added/removed), lockfileVersion 3 kept, both with `integrity`, no `hasInstallScript`;
+  `packages` maps identical apart from the root name. `npm audit --package-lock-only --omit=dev`:
+  0 vulnerabilities in both. `identity.json` dependency digests recomputed with `_digest`.
+- Base image `mcr.microsoft.com/playwright:v1.66.0-noble` =
+  `sha256:34fd38488e43…9bbe` (MCR registry Docker-Content-Digest, index created
+  2026-12-10T21:30:05Z); playwright-core 1.66.0 ships Chromium 160.0.8195.19.
+- `qualify_chromium.py`: `MIN_CHROMIUM = (159, 0, 8154, 58)` (Chrome security fixes in
+  158.0.8127.107 / 159.0.8154.58); strict a.b.c.d tuple compare, malformed fails closed;
+  `browser_below_floor` raised before container cleanup completes; `min_chromium` in the proof.
+- `test_web_toolchain_lock.py` +6 tests (floor helper, `main()` refusal with mocked subprocess and
+  cleanup, Dockerfile tag == npm pin == both locks). Mutation-checked: string compare (2 fail),
+  dropped raise (2 fail), Dockerfile tag mismatch (2 fail); restored.
+- `python3 -m unittest discover -s demo/tests -v`: 974 OK (26 skipped); `tests`: 33 OK;
+  knowledge-check, doc-links, repo-health pass.
+- Not run: real image build / browser launch (no Docker); the checker-image workflow measures the
+  browser version with the new floor after merge.
+
 ## Checker image GHCR re-pin, install pull — 2026-12-14
 
 - PR #74 (bot) re-pins `CHECKER_IMAGE` to

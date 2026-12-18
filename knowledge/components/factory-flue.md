@@ -403,7 +403,11 @@ execution only inspects it and never pulls, so a host that skipped the step hold
 The [dated Chromium qualification](../../work/chromium-security-2026-11-03.md) records the
 actual non-root namespace/Seccomp-BPF/TSYNC checks, absent Yama protection, pinned profile,
 primary sources and the requirement to separate untrusted build processes from browser checks.
-The React transition seeds the product with the same lock (test_web_toolchain_lock). Whenever
+The React transition seeds the product with the same lock (test_web_toolchain_lock). The checker
+image is based on the digest-pinned Playwright image whose `vX.Y.Z-noble` tag matches the exact npm
+`playwright` pin in both locks (test_web_toolchain_lock). `qualify_chromium.py` refuses a browser
+older than its `MIN_CHROMIUM` floor (`browser_below_floor`, fail closed); admission
+(`chromium_sandbox`) and the checker-image workflow both run it. Whenever
 `demo/factory/checker-tools/**` changes on `main`, `.github/workflows/checker-image.yml` builds
 the checker image in GitHub Actions, runs `qualify_product_web.py --require-lock-match` and
 `qualify_chromium.py` against the freshly built candidate before publishing, pushes the

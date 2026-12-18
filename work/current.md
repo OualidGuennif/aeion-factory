@@ -1,6 +1,6 @@
 # Current work
 
-Updated 2026-11-21. Current facts only; historical evidence is in HANDOVER.md and validation.md.
+Updated 2026-12-14. Current facts only; historical evidence is in HANDOVER.md and validation.md.
 Operational Go and verified deployment remain pending.
 
 ## AEI-66 workflow main-only guard — BUNDLED, AWAITING OWNER PUSH
@@ -12,6 +12,17 @@ Operational Go and verified deployment remain pending.
   confirms `qualify-pin` and `open-pin-pr` on GitHub (who: owner).
 - Blocker: workflow files need the owner-signed push.
 - Evidence: [validation](validation.md), [build and test](../knowledge/operations/build-and-test.md).
+
+## Checker browser toolchain Playwright 1.66.0 (AEI-28) — DRAFT UNTIL 2026-12-24
+
+- Owner decision: Option B simplified; strict 14-day release age via one auto-undrafted Draft PR.
+- State: Draft PR held for the 14-day release-age rule (npm and base image published 2026-12-10);
+  it bumps npm `playwright` and the matching base image and adds the `MIN_CHROMIUM` floor.
+- Next: Autopilot undrafts after 2026-12-24T22:00Z; review/merge; the checker-image workflow
+  rebuilds, qualifies (incl. the floor) and opens the re-pin PR; then rerun `python3 demo/install.py`,
+  the qualify scripts and the Factory qualification (who: autopilot, then owner).
+- Blocker: release-age rule.
+- Evidence: the AEI-28 Draft PR, [validation](validation.md).
 
 ## Checker image GHCR re-pin — PENDING OWNER REQUALIFICATION
 

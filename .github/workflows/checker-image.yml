@@ -1,6 +1,10 @@
 # Builds, qualifies, and publishes the multi-arch Factory checker image to GHCR
 # whenever demo/factory/checker-tools/** changes on main, then opens a PR to
 # re-pin CHECKER_IMAGE in demo/factory/product_checks.py by immutable digest.
+# Every job runs only on refs/heads/main, a manual dispatch included. No job that holds a
+# write-scoped token runs repository code: qualify-pin runs the repository checks with a
+# read-only token, and open-pin-pr only re-applies the validated pin with the inline step
+# below (kept byte-identical in both jobs) before pushing the branch and opening the PR.
 name: Checker Image (GHCR)
 
 on:
@@ -20,6 +24,7 @@ concurrency:
 jobs:
   build-qualify-push:
     name: Build, qualify, and push multi-arch checker image
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -90,75 +95,170 @@ jobs:
             echo "short_sha=${SHORT_SHA}"
           } >> "$GITHUB_OUTPUT"
 
+  qualify-pin:
+    name: Qualify digest re-pin (read-only token)
+    needs: build-qualify-push
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.pin.outputs.changed }}
+      image_ref: ${{ steps.pin.outputs.image_ref }}
+      lock_sha12: ${{ steps.pin.outputs.lock_sha12 }}
+      short_sha: ${{ steps.pin.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate pin inputs, apply the re-pin and commit it
+        id: pin
+        env:
+          IMAGE_REF: ${{ needs.build-qualify-push.outputs.image_ref }}
+          LOCK_SHA12: ${{ needs.build-qualify-push.outputs.lock_sha12 }}
+          SHORT_SHA: ${{ needs.build-qualify-push.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          image_re='^ghcr\.io/[a-z0-9-]+/aeion-factory-checker@sha256:[0-9a-f]{64}$'
+          hex12_re='^[0-9a-f]{12}$'
+          [[ "${IMAGE_REF}" =~ ${image_re} ]] || { echo "::error::image_ref is not a GHCR checker digest"; exit 1; }
+          [[ "${IMAGE_REF%%/aeion-factory-checker@*}" == "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" ]] || { echo "::error::image_ref is not this repository owner's package"; exit 1; }
+          [[ "${LOCK_SHA12}" =~ ${hex12_re} ]] || { echo "::error::lock_sha12 is not 12 hex characters"; exit 1; }
+          [[ "${SHORT_SHA}" =~ ${hex12_re} ]] || { echo "::error::short_sha is not 12 hex characters"; exit 1; }
+
+          PIN_FILE=demo/factory/product_checks.py
+          PIN_RE="^CHECKER_IMAGE[[:space:]]*=[[:space:]]*'[^']+'"
+          [ "$(grep -cE "${PIN_RE}" "${PIN_FILE}")" = 1 ] || { echo "::error::expected exactly one CHECKER_IMAGE pin line"; exit 1; }
+          sed -E -i "s|${PIN_RE}|CHECKER_IMAGE = '${IMAGE_REF}'|" "${PIN_FILE}"
+
+          BRANCH="chore/pin-checker-image-${LOCK_SHA12}"
+          CHANGED="$(git status --porcelain --untracked-files=all)"
+          if [ -z "${CHANGED}" ]; then
+            echo "CHECKER_IMAGE already matches ${IMAGE_REF}; no pin change needed."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "${CHANGED}" = " M ${PIN_FILE}" ] || { echo "::error::re-pin touched files outside the allowlist"; printf '%s\n' "${CHANGED}"; exit 1; }
+
+          git switch -C "${BRANCH}"
+          git -c core.hooksPath=/dev/null \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "chore(checker): pin GHCR checker image ${LOCK_SHA12}" \
+            -m "Updates CHECKER_IMAGE to ${IMAGE_REF} (built from ${SHORT_SHA}, multi-arch amd64/arm64) by the checker-image workflow." \
+            -m "Docs-Checked: knowledge/components/factory-architecture.md -- digest-only CHECKER_IMAGE pin update" \
+            -m "Docs-Checked: knowledge/components/factory-flue.md -- digest-only CHECKER_IMAGE pin update" \
+            -m "Docs-Checked: knowledge/operations/feature-authoring.md -- digest-only CHECKER_IMAGE pin update" \
+            -- "${PIN_FILE}"
+          [ "$(git diff --name-only "${GITHUB_SHA}" HEAD)" = "${PIN_FILE}" ] || { echo "::error::pin commit touches files outside the allowlist"; exit 1; }
+
+          {
+            echo "changed=true"
+            echo "branch=${BRANCH}"
+            echo "image_ref=${IMAGE_REF}"
+            echo "lock_sha12=${LOCK_SHA12}"
+            echo "short_sha=${SHORT_SHA}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run the repository checks on the re-pinned commit
+        if: steps.pin.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s demo/tests -v
+          tools/knowledge/knowledge-check
+          tools/repo-health/repo-health
+          tools/knowledge/doc-links --diff origin/main
+
   open-pin-pr:
     name: Open digest re-pin PR
-    needs: build-qualify-push
+    needs: qualify-pin
+    if: github.ref == 'refs/heads/main' && needs.qualify-pin.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
       pull-requests: write
     steps:
+      # Runs no repository code: the same triggering main commit, no persisted token, and only
+      # the inline re-pin step, then the token in the final step alone.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
-      - name: Re-pin CHECKER_IMAGE and open PR if digest changed
+      - name: Validate pin inputs, apply the re-pin and commit it
+        id: pin
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IMAGE_REF: ${{ needs.build-qualify-push.outputs.image_ref }}
-          LOCK_SHA12: ${{ needs.build-qualify-push.outputs.lock_sha12 }}
-          SHORT_SHA: ${{ needs.build-qualify-push.outputs.short_sha }}
+          IMAGE_REF: ${{ needs.qualify-pin.outputs.image_ref }}
+          LOCK_SHA12: ${{ needs.qualify-pin.outputs.lock_sha12 }}
+          SHORT_SHA: ${{ needs.qualify-pin.outputs.short_sha }}
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import os, re
-          from pathlib import Path
+          image_re='^ghcr\.io/[a-z0-9-]+/aeion-factory-checker@sha256:[0-9a-f]{64}$'
+          hex12_re='^[0-9a-f]{12}$'
+          [[ "${IMAGE_REF}" =~ ${image_re} ]] || { echo "::error::image_ref is not a GHCR checker digest"; exit 1; }
+          [[ "${IMAGE_REF%%/aeion-factory-checker@*}" == "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" ]] || { echo "::error::image_ref is not this repository owner's package"; exit 1; }
+          [[ "${LOCK_SHA12}" =~ ${hex12_re} ]] || { echo "::error::lock_sha12 is not 12 hex characters"; exit 1; }
+          [[ "${SHORT_SHA}" =~ ${hex12_re} ]] || { echo "::error::short_sha is not 12 hex characters"; exit 1; }
 
-          image_ref = os.environ["IMAGE_REF"]
-          p = Path("demo/factory/product_checks.py")
-          src = p.read_text()
-          m = re.search(r"^CHECKER_IMAGE\s*=\s*'([^']+)'", src, re.M)
-          assert m, "CHECKER_IMAGE line not found"
-          if m.group(1) == image_ref:
-              print("CHECKER_IMAGE already matches", image_ref)
-              raise SystemExit(0)
-          new_src = re.sub(
-              r"^CHECKER_IMAGE\s*=\s*'[^']+'",
-              f"CHECKER_IMAGE = '{image_ref}'",
-              src,
-              count=1,
-              flags=re.M,
-          )
-          p.write_text(new_src)
-          print(f"Updated CHECKER_IMAGE -> {image_ref}")
-          PY
-
-          if git diff --quiet; then
-            echo "No pin change needed."
-            exit 0
-          fi
-
-          python3 -m unittest discover -s demo/tests -v
-          tools/knowledge/knowledge-check
-          tools/repo-health/repo-health
+          PIN_FILE=demo/factory/product_checks.py
+          PIN_RE="^CHECKER_IMAGE[[:space:]]*=[[:space:]]*'[^']+'"
+          [ "$(grep -cE "${PIN_RE}" "${PIN_FILE}")" = 1 ] || { echo "::error::expected exactly one CHECKER_IMAGE pin line"; exit 1; }
+          sed -E -i "s|${PIN_RE}|CHECKER_IMAGE = '${IMAGE_REF}'|" "${PIN_FILE}"
 
           BRANCH="chore/pin-checker-image-${LOCK_SHA12}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "${BRANCH}"
-          git add demo/factory/product_checks.py
-          git commit -m "chore(checker): pin GHCR checker image ${LOCK_SHA12}" \
-            -m "Updates CHECKER_IMAGE to ${IMAGE_REF} (built from ${SHORT_SHA}, multi-arch amd64/arm64, qualified via qualify_product_web.py --require-lock-match and qualify_chromium.py)." \
+          CHANGED="$(git status --porcelain --untracked-files=all)"
+          if [ -z "${CHANGED}" ]; then
+            echo "CHECKER_IMAGE already matches ${IMAGE_REF}; no pin change needed."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "${CHANGED}" = " M ${PIN_FILE}" ] || { echo "::error::re-pin touched files outside the allowlist"; printf '%s\n' "${CHANGED}"; exit 1; }
+
+          git switch -C "${BRANCH}"
+          git -c core.hooksPath=/dev/null \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "chore(checker): pin GHCR checker image ${LOCK_SHA12}" \
+            -m "Updates CHECKER_IMAGE to ${IMAGE_REF} (built from ${SHORT_SHA}, multi-arch amd64/arm64) by the checker-image workflow." \
             -m "Docs-Checked: knowledge/components/factory-architecture.md -- digest-only CHECKER_IMAGE pin update" \
             -m "Docs-Checked: knowledge/components/factory-flue.md -- digest-only CHECKER_IMAGE pin update" \
-            -m "Docs-Checked: knowledge/operations/feature-authoring.md -- digest-only CHECKER_IMAGE pin update"
-          tools/knowledge/doc-links --diff origin/main
-          git push --force-with-lease origin "${BRANCH}"
+            -m "Docs-Checked: knowledge/operations/feature-authoring.md -- digest-only CHECKER_IMAGE pin update" \
+            -- "${PIN_FILE}"
+          [ "$(git diff --name-only "${GITHUB_SHA}" HEAD)" = "${PIN_FILE}" ] || { echo "::error::pin commit touches files outside the allowlist"; exit 1; }
 
+          {
+            echo "changed=true"
+            echo "branch=${BRANCH}"
+            echo "image_ref=${IMAGE_REF}"
+            echo "lock_sha12=${LOCK_SHA12}"
+            echo "short_sha=${SHORT_SHA}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Push the pin branch and open or update the PR
+        if: steps.pin.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ steps.pin.outputs.branch }}
+          IMAGE_REF: ${{ steps.pin.outputs.image_ref }}
+          LOCK_SHA12: ${{ steps.pin.outputs.lock_sha12 }}
+          SHORT_SHA: ${{ steps.pin.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${AUTH}"
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH}" \
+            git -c core.hooksPath=/dev/null push --force-with-lease origin "${BRANCH}"
+
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           EXISTING="$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number // empty')"
-          BODY="$(printf '## Summary\n\nRe-pins `CHECKER_IMAGE` in `demo/factory/product_checks.py` (reused by `demo/tests/qualify_chromium.py`) to the newly built and qualified multi-arch GHCR digest:\n\n- **Image:** `%s`\n- **Source commit:** `%s`\n- **Lockfile sha256 prefix:** `%s`\n- **Qualification gates passed before push:**\n  - `qualify_product_web.py --require-lock-match` (lockfile match + React build + poisoned config trap + Vitest)\n  - `qualify_chromium.py` (isolated Chromium sandbox + Seccomp-BPF + offline check)\n' "${IMAGE_REF}" "${SHORT_SHA}" "${LOCK_SHA12}")"
+          BODY="$(printf '## Summary\n\nRe-pins `CHECKER_IMAGE` in `demo/factory/product_checks.py` (reused by `demo/tests/qualify_chromium.py`) to the multi-arch GHCR digest built by [this workflow run](%s):\n\n- **Image:** `%s`\n- **Source commit:** `%s`\n- **Lockfile sha256 prefix:** `%s`\n\nThis PR is opened only after the jobs it depends on succeeded in that run: `build-qualify-push` and the read-only `qualify-pin`.\n' "${RUN_URL}" "${IMAGE_REF}" "${SHORT_SHA}" "${LOCK_SHA12}")"
 
           if [ -n "${EXISTING}" ]; then
             gh pr edit "${EXISTING}" --body "${BODY}"

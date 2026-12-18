@@ -3,6 +3,16 @@
 Updated 2026-12-14. Current facts only; historical evidence is in HANDOVER.md and validation.md.
 Operational Go and verified deployment remain pending.
 
+## AEI-66 workflow main-only guard — BUNDLED, AWAITING OWNER PUSH
+
+- Owner decision: ticket AEI-66 (SecOps audit, P2): dispatchable workflows give write tokens only to main-only jobs; no repo code with a write token.
+- State: branch `ci/AEI-66-checker-image-ref-guard` built and verified locally; workflow files need
+  the owner-signed push procedure (agent tokens cannot push `.github/workflows/*`).
+- Next: lead pushes the bundle, opens the PR (`Closes AEI-66`), then a manual dispatch on `main`
+  confirms `qualify-pin` and `open-pin-pr` on GitHub (who: owner).
+- Blocker: workflow files need the owner-signed push.
+- Evidence: [validation](validation.md), [build and test](../knowledge/operations/build-and-test.md).
+
 ## Checker browser toolchain Playwright 1.66.0 (AEI-28) — DRAFT UNTIL 2026-12-24
 
 - Owner decision: Option B simplified; strict 14-day release age via one auto-undrafted Draft PR.

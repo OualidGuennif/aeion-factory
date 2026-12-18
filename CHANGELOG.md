@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- `checker-image.yml` and `outer-loop.yml` run every job only on `refs/heads/main`, a manual dispatch
+  included. The checker re-pin is split into a read-only `qualify-pin` job (applies the validated
+  digest, runs the tests and doc gates) and an `open-pin-pr` write job that runs no repository code,
+  re-applies the same inline pin step and exposes its token only to the final push and PR step.
+  `demo/tests/test_workflow_ref_guard.py` fails any dispatchable workflow whose write-token job lacks
+  the main guard (AEI-66).
+- The vendored `guard-path.py` refuses `tools/evals/results.jsonl` by name to the jobs that read outside text
+  and publish, and a Grep of a folder holding it while git does not ignore it, so the F39 protection no
+  longer depends on the `.gitignore` entry (same change as the Æion Template fix; a later template update
+  merges cleanly). Their Grep is also refused when its glob could reach an ignored or local-state entry
+  (ripgrep's `--glob` wins over `.gitignore`) or the folder is under an `.ignore`/`.rgignore`, and these
+  refusals are case folded (`Tools/Evals` on APFS); outside git, a Grep glob such as `.[!E]nv` no longer
+  slips past the secret check. Grep glob braces are read as ripgrep reads them too (`{results}.jsonl`).
+- The Grep glob secret-name check reads the glob in the same pieces as the Grep tool (whitespace, then
+  commas), so a glob such as `*.md,<key>` is refused like the bare secret name (F39 follow-up to #80).
 - Ignore and untrack the local `tools/evals/results.jsonl` and keep only `.factory/settings.json`
   and `.factory/README.md` tracked, per Æion Template v4.7.0 `.gitignore`.
 - `demo/factory/formula.py` enforces formula gate order by DAG reachability and refuses ill-typed

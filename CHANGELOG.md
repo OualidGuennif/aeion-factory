@@ -9,6 +9,8 @@
   (ripgrep's `--glob` wins over `.gitignore`) or the folder is under an `.ignore`/`.rgignore`, and these
   refusals are case folded (`Tools/Evals` on APFS); outside git, a Grep glob such as `.[!E]nv` no longer
   slips past the secret check. Grep glob braces are read as ripgrep reads them too (`{results}.jsonl`).
+- The Grep glob secret-name check reads the glob in the same pieces as the Grep tool (whitespace, then
+  commas), so a glob such as `*.md,<key>` is refused like the bare secret name (F39 follow-up to #80).
 - Ignore and untrack the local `tools/evals/results.jsonl` and keep only `.factory/settings.json`
   and `.factory/README.md` tracked, per Æion Template v4.7.0 `.gitignore`.
 - `demo/factory/formula.py` enforces formula gate order by DAG reachability and refuses ill-typed

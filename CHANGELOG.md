@@ -8,7 +8,7 @@
   merges cleanly). Their Grep is also refused when its glob could reach an ignored or local-state entry
   (ripgrep's `--glob` wins over `.gitignore`) or the folder is under an `.ignore`/`.rgignore`, and these
   refusals are case folded (`Tools/Evals` on APFS); outside git, a Grep glob such as `.[!E]nv` no longer
-  slips past the secret check.
+  slips past the secret check. Grep glob braces are read as ripgrep reads them too (`{results}.jsonl`).
 - Ignore and untrack the local `tools/evals/results.jsonl` and keep only `.factory/settings.json`
   and `.factory/README.md` tracked, per Æion Template v4.7.0 `.gitignore`.
 - `demo/factory/formula.py` enforces formula gate order by DAG reachability and refuses ill-typed

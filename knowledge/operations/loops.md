@@ -44,8 +44,10 @@ checkpoint profile applies. Strict pre-request 390k admission remains unqualifie
 
 Schedulers: `loops/schedules/crontab.example`, the launchd plist, or
 `.github/workflows/outer-loop.yml` (off until the repository variable `OUTER_LOOP_ENABLED` is
-`true`; its job runs only on `refs/heads/main`, so a dispatch on another branch cannot supply its
-own prompts or hooks). Issues follow `loops/issue-protocol.md`. The Decisions API client
+`true`; its job runs only on `refs/heads/main`). GitHub runs the workflow file of the dispatched
+ref, so a dispatch on a branch that carries this guard cannot supply its own prompts or hooks; a
+branch cut before the guard keeps its older workflow file until it is rebased or deleted, and only
+an account with `Actions: write` can dispatch it. Issues follow `loops/issue-protocol.md`. The Decisions API client
 (`loops/decisions-api/client.sh`) refuses to run until `DECISION_API_ENABLED=true`.
 
 ## Bounds and read-only jobs

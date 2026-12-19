@@ -414,7 +414,12 @@ dispatch included. The re-pin is two jobs: `qualify-pin` holds a read-only token
 validated digest and runs the unit tests, `knowledge-check`, `repo-health` and `doc-links`;
 `open-pin-pr` holds the write token, runs no repository code, re-applies the same inline pin step
 (digest, owner and hex checks, one-file allowlist), and exposes the token only to its final push
-and PR step ([main-only rule](../operations/build-and-test.md)). Local qualification still runs `qualify_product_web.py`
+and PR step ([main-only rule](../operations/build-and-test.md)). The pin branch is named after the
+lockfile hash and force-pushed, so the pin step refuses it when it carries any commit beyond the
+triggering `main` commit that is not a workflow pin commit (one parent, `github-actions[bot]`
+author and committer, `product_checks.py` only): the run fails instead of overwriting it; close
+that PR and delete the branch, or merge it, then re-run. The final step updates an open PR only
+when it comes from this repository and was opened by `app/github-actions`. Local qualification still runs `qualify_product_web.py`
 (which records `checker_image_lock_matches_commit` without blocking admission) and the Factory
 qualification; the lock is a protocol file, so execution stays blocked until then.
 

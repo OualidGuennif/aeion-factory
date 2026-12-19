@@ -3,8 +3,11 @@
 A `workflow_dispatch` run uses the workflow file and the code of whatever ref is dispatched, so every
 job that can hold a write-scoped `GITHUB_TOKEN` must carry a job-level `if:` that requires
 `github.ref == 'refs/heads/main'`. The checker-image re-pin path keeps repository code out of its
-write job. The reader below covers the block-YAML subset these workflows use and refuses anything
-else, so an unreadable workflow fails the check instead of passing it.
+write job, refuses to overwrite a pin branch carrying other commits and only updates its own PR.
+Every `needs.<job>.outputs.<name>` and `steps.<id>.outputs.<name>` reference must point at a
+declared output of a direct dependency or at an earlier step that writes it. The reader below
+covers the block-YAML subset these workflows use and refuses anything else, so an unreadable
+workflow fails the check instead of passing it.
 """
 from pathlib import Path
 import re
@@ -19,6 +22,11 @@ KEY_RE = re.compile(r"""^(?P<key>"[^"]*"|'[^']*'|[^\s'"#{\[\]&*!|>%@`-][^:#]*?|-
 REPO_CODE_RE = re.compile(r'(?:^|[\s;&|(])(?:python3?|npm|npx|node|bash|sh|source|make|\.|tools/\S*|demo/\S*|\./\S*)(?=\s|$)',
                           re.MULTILINE)
 BLOCK_SCALARS = {'|', '|-', '|+', '>', '>-', '>+'}
+EXPRESSION_RE = re.compile(r'\$\{\{(.*?)\}\}', re.DOTALL)
+NEEDS_OUTPUT_RE = re.compile(r'\bneeds\.([\w-]+)\.outputs\.([\w-]+)')
+STEPS_OUTPUT_RE = re.compile(r'\bsteps\.([\w-]+)\.outputs\.([\w-]+)')
+UNCHECKED_REF_RE = re.compile(r'\b(?:needs|steps)\s*\[|\b(?:needs|steps)\.[\w-]+\.outputs\b(?!\.[\w-])')
+OWNER_CLASS_RE = re.compile(r'ghcr\\\.io/(\[[^\]]*\]\+)/aeion-factory-checker')
 
 
 class WorkflowSyntaxError(ValueError):
@@ -284,6 +292,62 @@ def workflow_files():
     return sorted(path for path in WORKFLOWS.iterdir() if path.suffix in ('.yml', '.yaml'))
 
 
+def _expressions(node, key=None):
+    """Yields each expression of a value: a whole `if:` string, otherwise every `${{ }}` body."""
+    if isinstance(node, dict):
+        for child_key, child in node.items():
+            yield from _expressions(child, child_key)
+    elif isinstance(node, list):
+        for child in node:
+            yield from _expressions(child, key)
+    elif isinstance(node, str):
+        yield from ([node] if key == 'if' else EXPRESSION_RE.findall(node))
+
+
+def _writes_output(script, name):
+    return 'GITHUB_OUTPUT' in script and re.search(rf'(?<![\w-]){re.escape(name)}=', script) is not None
+
+
+def output_wiring_errors(workflow):
+    """Output references that do not resolve to a declared job output or an earlier step's write."""
+    jobs = workflow.get('jobs')
+    if not isinstance(jobs, dict) or not jobs:
+        raise WorkflowSyntaxError('workflow has no readable jobs')
+    errors = [f'workflow-level reference: {text.strip()}'
+              for text in _expressions({key: value for key, value in workflow.items() if key != 'jobs'})
+              if NEEDS_OUTPUT_RE.search(text) or STEPS_OUTPUT_RE.search(text)]
+    for name, job in jobs.items():
+        needs = job.get('needs', [])
+        needs = [needs] if isinstance(needs, str) else needs
+        steps = job.get('steps') or []
+        ids = [step.get('id') for step in steps]
+
+        def check(text, where, visible_ids):
+            if UNCHECKED_REF_RE.search(text):
+                errors.append(f'{where}: unchecked reference form in {text.strip()!r}')
+            for dependency, output in NEEDS_OUTPUT_RE.findall(text):
+                if dependency not in needs:
+                    errors.append(f'{where}: needs.{dependency} is not a direct need of {name}')
+                elif output not in (jobs.get(dependency, {}).get('outputs') or {}):
+                    errors.append(f'{where}: {dependency} declares no output {output}')
+            for step_id, output in STEPS_OUTPUT_RE.findall(text):
+                if step_id not in visible_ids:
+                    errors.append(f'{where}: steps.{step_id} is not an earlier step of {name}')
+                    continue
+                step = steps[ids.index(step_id)]
+                if 'run' in step and not _writes_output(step['run'], output):
+                    errors.append(f'{where}: step {step_id} never writes {output}')
+
+        for key, value in job.items():
+            if key != 'steps':
+                for text in _expressions(value, key):
+                    check(text, f'{name}.{key}', ids if key == 'outputs' else [])
+        for index, step in enumerate(steps):
+            for text in _expressions(step):
+                check(text, f'{name}.steps[{index}]', ids[:index])
+    return errors
+
+
 def _job_steps(workflow, name):
     return workflow['jobs'][name]['steps']
 
@@ -382,6 +446,48 @@ class MainOnlyWriteJobsTests(unittest.TestCase):
         self.assertFalse(requires_main("vars.OUTER_LOOP_ENABLED == 'true'"))
 
 
+class OutputWiringTests(unittest.TestCase):
+    WIRED = ("on: push\njobs:\n  a:\n    runs-on: x\n    outputs:\n      o: ${{ steps.s.outputs.v }}\n"
+             "    steps:\n      - id: s\n        run: echo \"v=1\" >> \"$GITHUB_OUTPUT\"\n"
+             "      - id: u\n        uses: x/y@abc\n"
+             "      - if: steps.s.outputs.v == '1'\n        env:\n          U: ${{ steps.u.outputs.any }}\n"
+             "        run: true\n"
+             "  b:\n    needs: [a]\n    if: needs.a.outputs.o == '1'\n    runs-on: x\n"
+             "    steps:\n      - run: echo \"${{ needs.a.outputs.o }}\"\n")
+
+    def test_every_workflow_wires_its_outputs(self):
+        for path in workflow_files():
+            with self.subTest(path=path.name):
+                self.assertEqual(output_wiring_errors(load_workflow(path.read_text())), [])
+
+    def test_wired_outputs_pass(self):
+        self.assertEqual(output_wiring_errors(load_workflow(self.WIRED)), [])
+
+    def test_broken_wiring_fails(self):
+        cases = {
+            'job not in needs': ('    needs: [a]\n', '    needs: []\n'),
+            'unknown job output': ("if: needs.a.outputs.o ==", "if: needs.a.outputs.p =="),
+            'unknown step': ("if: steps.s.outputs.v", "if: steps.z.outputs.v"),
+            'output never written': ('echo \"v=1\"', 'echo \"w=1\"'),
+            'step output in a job-level if': ("if: needs.a.outputs.o ==", "if: steps.s.outputs.v =="),
+            'step output outside steps and outputs': ('    runs-on: x\n    steps:\n      - run: echo',
+                                                      '    runs-on: ${{ steps.s.outputs.v }}\n    steps:\n'
+                                                      '      - run: echo'),
+            'unchecked indexed form': ("if: steps.s.outputs.v", "if: steps['s'].outputs.v"),
+        }
+        for name, (old, new) in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.WIRED.count(old), 1)
+                self.assertNotEqual(output_wiring_errors(load_workflow(self.WIRED.replace(old, new))), [])
+
+    def test_a_step_cannot_read_a_later_step(self):
+        text = ("on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n"
+                "      - run: echo ${{ steps.s.outputs.v }}\n"
+                "      - id: s\n        run: echo \"v=1\" >> \"$GITHUB_OUTPUT\"\n")
+        self.assertEqual(output_wiring_errors(load_workflow(text)),
+                         ['a.steps[0]: steps.s is not an earlier step of a'])
+
+
 class CheckerImageRepinTests(unittest.TestCase):
     def setUp(self):
         self.workflow = load_workflow((WORKFLOWS / 'checker-image.yml').read_text())
@@ -437,6 +543,32 @@ class CheckerImageRepinTests(unittest.TestCase):
         for pattern in ('[0-9a-f]{64}$', "hex12_re='^[0-9a-f]{12}$'", '" = " M ${PIN_FILE}" ]',
                         '= "${PIN_FILE}" ]'):
             self.assertIn(pattern, write['run'])
+
+    def test_a_dispatch_on_another_ref_cannot_replace_a_pending_main_run(self):
+        self.assertEqual(self.workflow['concurrency'],
+                         {'group': 'checker-image-${{ github.ref }}', 'cancel-in-progress': 'false'})
+
+    def test_only_a_same_repository_bot_pr_is_updated(self):
+        script = _job_steps(self.workflow, 'open-pin-pr')[-1]['run']
+        self.assertIn('--json number,isCrossRepository,author', script)
+        self.assertIn('select(.isCrossRepository == false and .author.login == "app/github-actions")', script)
+        self.assertNotIn("--jq '.[0].number", script)
+
+    def test_the_pin_step_refuses_a_branch_with_foreign_commits_before_writing(self):
+        script = next(step for step in _job_steps(self.workflow, 'open-pin-pr') if step.get('id') == 'pin')['run']
+        order = [script.index(marker) for marker in (
+            '" = " M ${PIN_FILE}" ]', 'git rev-parse --quiet --verify "refs/remotes/origin/${BRANCH}"',
+            'git rev-list "refs/remotes/origin/${BRANCH}" --not "${GITHUB_SHA}"', 'git switch -C')]
+        self.assertEqual(order, sorted(order))
+        for check in ('^[0-9a-f]+$ ]]', '"${IDENTS}" != "${BOT_EMAIL} ${BOT_EMAIL}"', '"${FILES}" != "${PIN_FILE}"',
+                      'BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"'):
+            self.assertIn(check, script)
+        final = _job_steps(self.workflow, 'open-pin-pr')[-1]['run']
+        self.assertIn('git -c core.hooksPath=/dev/null push --force-with-lease origin "${BRANCH}"', final)
+
+    def test_the_owner_class_is_the_same_where_the_digest_is_checked(self):
+        text = (WORKFLOWS / 'checker-image.yml').read_text()
+        self.assertEqual(OWNER_CLASS_RE.findall(text), ['[a-z0-9-]+'] * 3)
 
 
 if __name__ == '__main__':

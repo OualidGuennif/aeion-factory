@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `checker-image.yml` refuses, in both pin steps, a pin branch that carries commits other than
+  its own pin commits instead of force-pushing over them, updates an existing pin PR only when it
+  comes from this repository and was opened by `app/github-actions`, uses a per-ref concurrency
+  group, and checks the image owner with the same `[a-z0-9-]+` class at its three checks.
+  `demo/tests/test_workflow_ref_guard.py` also resolves every `needs.*.outputs.*` and
+  `steps.*.outputs.*` reference of every workflow (AEI-69, review follow-up to AEI-66).
 - `checker-image.yml` and `outer-loop.yml` run every job only on `refs/heads/main`, a manual dispatch
   included. The checker re-pin is split into a read-only `qualify-pin` job (applies the validated
   digest, runs the tests and doc gates) and an `open-pin-pr` write job that runs no repository code,

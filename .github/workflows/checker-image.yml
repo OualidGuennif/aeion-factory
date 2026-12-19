@@ -1,10 +1,13 @@
 # Builds, qualifies, and publishes the multi-arch Factory checker image to GHCR
 # whenever demo/factory/checker-tools/** changes on main, then opens a PR to
 # re-pin CHECKER_IMAGE in demo/factory/product_checks.py by immutable digest.
-# Every job runs only on refs/heads/main, a manual dispatch included. No job that holds a
-# write-scoped token runs repository code: qualify-pin runs the repository checks with a
-# read-only token, and open-pin-pr only re-applies the validated pin with the inline step
-# below (kept byte-identical in both jobs) before pushing the branch and opening the PR.
+# Every job runs only on refs/heads/main, a manual dispatch included. build-qualify-push holds
+# packages: write and runs repository code (qualification scripts, Docker build) on main only.
+# The re-pin is two jobs: qualify-pin runs the repository checks with a read-only token, and
+# open-pin-pr, which holds the write token, runs no repository code: it re-applies the validated
+# pin with the inline pin step (byte-identical in both jobs), then pushes the branch and opens the PR.
+# The pin step refuses a pin branch carrying anything but this workflow's pin commits instead of
+# overwriting it, and only a same-repository PR opened by github-actions is updated.
 name: Checker Image (GHCR)
 
 on:
@@ -18,7 +21,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: checker-image
+  group: checker-image-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -87,7 +90,7 @@ jobs:
           DIGEST="$(python3 -c 'import json; print(json.load(open("/tmp/checker-meta.json"))["containerimage.digest"])')"
           IMAGE_REF="${IMAGE_REPO}@${DIGEST}"
           echo "Published ${IMAGE_REF}"
-          python3 -c 'import re, sys; assert re.fullmatch(r"ghcr\.io/[a-z0-9._-]+/aeion-factory-checker@sha256:[0-9a-f]{64}", sys.argv[1]), sys.argv[1]' "${IMAGE_REF}"
+          python3 -c 'import re, sys; assert re.fullmatch(r"ghcr\.io/[a-z0-9-]+/aeion-factory-checker@sha256:[0-9a-f]{64}", sys.argv[1]), sys.argv[1]' "${IMAGE_REF}"
 
           {
             echo "image_ref=${IMAGE_REF}"
@@ -142,6 +145,21 @@ jobs:
             exit 0
           fi
           [ "${CHANGED}" = " M ${PIN_FILE}" ] || { echo "::error::re-pin touched files outside the allowlist"; printf '%s\n' "${CHANGED}"; exit 1; }
+
+          # The branch is force-pushed below: refuse it when it carries anything but this workflow's pin commits.
+          BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse --quiet --verify "refs/remotes/origin/${BRANCH}" > /dev/null; then
+            AHEAD="$(git rev-list "refs/remotes/origin/${BRANCH}" --not "${GITHUB_SHA}")"
+            for commit in ${AHEAD}; do
+              PARENTS="$(git show -s --format=%P "${commit}")"
+              IDENTS="$(git show -s --format='%ae %ce' "${commit}")"
+              FILES="$(git diff-tree --no-commit-id --name-only -r "${commit}")"
+              if [[ ! "${PARENTS}" =~ ^[0-9a-f]+$ ]] || [ "${IDENTS}" != "${BOT_EMAIL} ${BOT_EMAIL}" ] || [ "${FILES}" != "${PIN_FILE}" ]; then
+                echo "::error::origin/${BRANCH} carries ${commit}, which is not a pin commit of this workflow (one parent, github-actions[bot] author and committer, ${PIN_FILE} only); close its PR and delete the branch, or merge it, then re-run"
+                exit 1
+              fi
+            done
+          fi
 
           git switch -C "${BRANCH}"
           git -c core.hooksPath=/dev/null \
@@ -218,6 +236,21 @@ jobs:
           fi
           [ "${CHANGED}" = " M ${PIN_FILE}" ] || { echo "::error::re-pin touched files outside the allowlist"; printf '%s\n' "${CHANGED}"; exit 1; }
 
+          # The branch is force-pushed below: refuse it when it carries anything but this workflow's pin commits.
+          BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse --quiet --verify "refs/remotes/origin/${BRANCH}" > /dev/null; then
+            AHEAD="$(git rev-list "refs/remotes/origin/${BRANCH}" --not "${GITHUB_SHA}")"
+            for commit in ${AHEAD}; do
+              PARENTS="$(git show -s --format=%P "${commit}")"
+              IDENTS="$(git show -s --format='%ae %ce' "${commit}")"
+              FILES="$(git diff-tree --no-commit-id --name-only -r "${commit}")"
+              if [[ ! "${PARENTS}" =~ ^[0-9a-f]+$ ]] || [ "${IDENTS}" != "${BOT_EMAIL} ${BOT_EMAIL}" ] || [ "${FILES}" != "${PIN_FILE}" ]; then
+                echo "::error::origin/${BRANCH} carries ${commit}, which is not a pin commit of this workflow (one parent, github-actions[bot] author and committer, ${PIN_FILE} only); close its PR and delete the branch, or merge it, then re-run"
+                exit 1
+              fi
+            done
+          fi
+
           git switch -C "${BRANCH}"
           git -c core.hooksPath=/dev/null \
             -c user.name="github-actions[bot]" \
@@ -257,7 +290,8 @@ jobs:
             git -c core.hooksPath=/dev/null push --force-with-lease origin "${BRANCH}"
 
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          EXISTING="$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number // empty')"
+          EXISTING="$(gh pr list --head "${BRANCH}" --state open --json number,isCrossRepository,author \
+            --jq '[.[] | select(.isCrossRepository == false and .author.login == "app/github-actions")][0].number // empty')"
           BODY="$(printf '## Summary\n\nRe-pins `CHECKER_IMAGE` in `demo/factory/product_checks.py` (reused by `demo/tests/qualify_chromium.py`) to the multi-arch GHCR digest built by [this workflow run](%s):\n\n- **Image:** `%s`\n- **Source commit:** `%s`\n- **Lockfile sha256 prefix:** `%s`\n\nThis PR is opened only after the jobs it depends on succeeded in that run: `build-qualify-push` and the read-only `qualify-pin`.\n' "${RUN_URL}" "${IMAGE_REF}" "${SHORT_SHA}" "${LOCK_SHA12}")"
 
           if [ -n "${EXISTING}" ]; then

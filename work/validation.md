@@ -1,3 +1,23 @@
+## Checker-image review follow-ups (AEI-69) — 2026-12-19
+
+- Base `25e8874`. `checker-image.yml`: concurrency group `checker-image-${{ github.ref }}`; both pin
+  steps (still byte-identical) refuse an existing `origin/chore/pin-checker-image-<lock12>` that
+  carries, beyond the triggering commit, a merge, a root commit, a commit whose author or committer
+  is not `github-actions[bot]`, or one touching another file; the PR lookup keeps only
+  same-repository PRs opened by `app/github-actions` (field shape read from PR #83 with `gh pr view`);
+  the owner class is `[a-z0-9-]+` at its three checks; the header states that `build-qualify-push`
+  runs repository code with `packages: write`, on `main` only.
+- Pin step simulation in throwaway git repositories, the script extracted by the test reader, both
+  jobs: no remote branch, one or two bot pin commits, and a branch contained in the triggering commit
+  pass with `changed=true`; a human commit, a bot commit on another file, a merge, a human committer
+  and an orphan commit exit 1 with no output and no local branch; the AEI-66 input rejections (other
+  owner, newline in a hex id, sed metacharacters, upper case) still exit 1 with no output.
+- `demo/tests/test_workflow_ref_guard.py`: 22 tests; the new output-wiring check passes the three
+  workflows and fails an undeclared output, a dependency outside `needs`, an unknown or later step,
+  an unwritten step output and a step reference at job level. Ten workflow mutations (output wiring,
+  concurrency group, PR filter, pin-branch check, owner class) each fail at least one test.
+- Local: `demo/tests` 997 tests OK (26 skipped); `tests` 33 OK. GitHub-side runs not yet observed.
+
 ## Workflow main-only guard and read-only re-pin qualification (AEI-66) — 2026-12-18
 
 - Base `fd3e975`. `checker-image.yml`: job-level `github.ref == 'refs/heads/main'` on

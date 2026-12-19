@@ -3,13 +3,14 @@
 Updated 2026-11-21. Current facts only; historical evidence is in HANDOVER.md and validation.md.
 Operational Go and verified deployment remain pending.
 
-## AEI-66 workflow main-only guard — BUNDLED, AWAITING OWNER PUSH
+## AEI-69 checker-image review follow-ups — BUNDLED, AWAITING OWNER PUSH
 
-- Owner decision: ticket AEI-66 (SecOps audit, P2): dispatchable workflows give write tokens only to main-only jobs; no repo code with a write token.
-- State: branch `ci/AEI-66-checker-image-ref-guard` built and verified locally; workflow files need
+- Owner decision: ticket AEI-69 closes the AEI-66 review Lows and nits (AEI-66 merged as PR #82);
+  a pin branch with foreign commits fails the run instead of being overwritten.
+- State: branch `ci/AEI-69-checker-image-followups` built and verified locally; workflow files need
   the owner-signed push procedure (agent tokens cannot push `.github/workflows/*`).
-- Next: lead pushes the bundle, opens the PR (`Closes AEI-66`), then a manual dispatch on `main`
-  confirms `qualify-pin` and `open-pin-pr` on GitHub (who: owner).
+- Next: lead pushes the bundle and opens the PR (`Closes AEI-69`); the next checker-image run on
+  `main` shows the new pin-branch check on GitHub (who: owner).
 - Blocker: workflow files need the owner-signed push.
 - Evidence: [validation](validation.md), [build and test](../knowledge/operations/build-and-test.md).
 
